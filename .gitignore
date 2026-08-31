@@ -1,0 +1,93 @@
+# =============================================================================
+# STM32 FreeRTOS Template - .gitignore Configuration
+# =============================================================================
+
+# =============================================================================
+# 编译输出与中间文件 (Compilation Output & Intermediate Files)
+# =============================================================================
+*.obj
+*.o
+*.d
+*.crf
+*.dep
+*.axf
+*.elf
+*.hex
+*.bin
+*.map
+*.lst
+*.lnp
+*.sct
+*.htm
+*.build_log.htm
+*.iex
+*.dbg
+*.idx
+*.su
+*.i
+*.ii
+*.bc
+
+# 输出目录 (Output Directories)
+build/
+bin/
+obj/
+out/
+Objects/
+Listings/
+DebugConfig/
+RTE/
+
+# =============================================================================
+# Keil MDK-ARM 用户特定配置与窗口布局 (User-specific Options & Layout)
+# 注：保留 *.uvprojx (工程文件)，忽略用户个人窗口与调试断点配置
+# =============================================================================
+*.uvopt
+*.uvoptx
+*.uvgui.*
+*.uvguix.*
+*.uvprojx.bak
+*.uvoptx.bak
+*.uvopt.bak
+*.uvguix.*.bak
+MDK-ARM/**/RTE/
+MDK-ARM/**/DebugConfig/
+MDK-ARM/**/Listings/
+MDK-ARM/**/Objects/
+MDK-ARM/RTE/
+MDK-ARM/DebugConfig/
+MDK-ARM/Listings/
+MDK-ARM/Objects/
+
+# =============================================================================
+# VS Code & EIDE 插件配置
+# 注：保留 *.code-workspace, .vscode/settings.json, .eide/eide.json 等工程配置
+# =============================================================================
+/.vscode/launch.json
+/.settings/
+.eide/log/
+*.usr.ctx.json
+
+# CMSIS 包缓存
+.cmsis/
+.pack/
+*.pack
+*.ept
+
+# =============================================================================
+# 操作系统与通用临时文件 (OS & Temporary Files)
+# =============================================================================
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+*.tmp
+*.temp
+*.log
+*.bak
+*.swp
+*.swo
+*~
+*.orig
+*.rej
