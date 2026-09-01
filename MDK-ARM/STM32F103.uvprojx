@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../BSP;../MID;../APP</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -435,9 +435,6 @@
               <FilePath>../Core/Src/system_stm32f1xx.c</FilePath>
             </File>
           </Files>
-        </Group>
-        <Group>
-          <GroupName>::CMSIS</GroupName>
         </Group>
         <Group>
           <GroupName>Drivers/STM32F1xx_HAL_Driver</GroupName>
@@ -1239,6 +1236,11 @@
                 </FileArmAds>
               </FileOption>
             </File>
+            <File>
+              <FileName>stm32f1xx_hal_uart.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Drivers/STM32F1xx_HAL_Driver/Src/stm32f1xx_hal_uart.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -1874,6 +1876,104 @@
               </FileOption>
             </File>
           </Files>
+        </Group>
+        <Group>
+          <GroupName>BSP</GroupName>
+          <Files>
+            <File>
+              <FileName>bsp_main.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../BSP/bsp_main.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_FLASH.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../BSP/bsp_FLASH.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_GPIO.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../BSP/bsp_GPIO.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>MID</GroupName>
+          <Files>
+            <File>
+              <FileName>mid_main.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../MID/mid_main.c</FilePath>
+            </File>
+            <File>
+              <FileName>mid_FLASH.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../MID/mid_FLASH.c</FilePath>
+            </File>
+            <File>
+              <FileName>mid_TM1650.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../MID/mid_TM1650.c</FilePath>
+            </File>
+            <File>
+              <FileName>mid_SEG.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../MID/mid_SEG.c</FilePath>
+            </File>
+            <File>
+              <FileName>mid_Key.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../MID/mid_Key.c</FilePath>
+            </File>
+            <File>
+              <FileName>mid_signal.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../MID/mid_signal.c</FilePath>
+            </File>
+            <File>
+              <FileName>mid_led.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../MID/mid_led.c</FilePath>
+            </File>
+            <File>
+              <FileName>mid_modbus.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../MID/mid_modbus.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>APP</GroupName>
+          <Files>
+            <File>
+              <FileName>app_main.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_main.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_Data.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_Data.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_Menu.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_Menu.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_show.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_show.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_pid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_pid.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>::CMSIS</GroupName>
         </Group>
       </Groups>
     </Target>
