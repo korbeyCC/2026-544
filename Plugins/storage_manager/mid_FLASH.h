@@ -1,7 +1,9 @@
 #ifndef __MID_FLASH_H
 #define __MID_FLASH_H
 
-#include "mid_main.h"
+#include "main.h"
+#include <stdint.h>
+#include <stdbool.h>
 
 void MID_FLASH_Unlock(void);
 void MID_FLASH_Lock(void);

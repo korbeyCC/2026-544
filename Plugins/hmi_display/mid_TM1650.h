@@ -1,7 +1,9 @@
 #ifndef __MID_TM1650_H
 #define __MID_TM1650_H
 
-#include "mid_main.h"
+#include "main.h"
+#include <stdint.h>
+#include <stdbool.h>
 
 /* TM1650 软件 I2C 通信引脚定义 (可根据实际硬件原理图在 main.h 或此处修改) */
 #ifndef TM1650_SCL_GPIO_Port

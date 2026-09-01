@@ -1,7 +1,9 @@
 #ifndef __MID_KEY_H
 #define __MID_KEY_H
 
-#include "mid_main.h"
+#include "main.h"
+#include <stdint.h>
+#include <stdbool.h>
 #include "FreeRTOS.h"
 #include "queue.h"
 

@@ -1,7 +1,9 @@
 #ifndef __MID_SIGNAL_H
 #define __MID_SIGNAL_H
 
-#include "mid_main.h"
+#include "main.h"
+#include <stdint.h>
+#include <stdbool.h>
 #include "FreeRTOS.h"
 #include "queue.h"
 

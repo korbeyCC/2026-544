@@ -1,7 +1,9 @@
 #ifndef __MID_LED_H
 #define __MID_LED_H
 
-#include "mid_main.h"
+#include "main.h"
+#include <stdint.h>
+#include <stdbool.h>
 
 typedef enum {
     MID_LED_1 = 0,

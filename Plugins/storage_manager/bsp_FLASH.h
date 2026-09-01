@@ -1,7 +1,9 @@
 #ifndef __BSP_FLASH_H
 #define __BSP_FLASH_H
 
-#include "bsp_main.h"
+#include "main.h"
+#include <stdint.h>
+#include <stdbool.h>
 
 /* 所选 STM32/CKS32 的 Flash 容量大小 (单位: K 字节) */
 #ifndef STM32_FLASH_SIZE

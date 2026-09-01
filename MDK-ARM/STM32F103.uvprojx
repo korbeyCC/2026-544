@@ -81,7 +81,7 @@
           </BeforeMake>
           <AfterMake>
             <RunUserProg1>0</RunUserProg1>
-            <RunUserProg2>1</RunUserProg2>
+            <RunUserProg2>0</RunUserProg2>
             <UserProg1Name></UserProg1Name>
             <UserProg2Name></UserProg2Name>
             <UserProg1Dos16Mode>0</UserProg1Dos16Mode>
@@ -190,7 +190,7 @@
             <hadIRAM2>0</hadIRAM2>
             <hadIROM2>0</hadIROM2>
             <StupSel>8</StupSel>
-            <useUlib>0</useUlib>
+            <useUlib>1</useUlib>
             <EndSel>0</EndSel>
             <uLtcg>0</uLtcg>
             <nSecure>0</nSecure>
@@ -207,7 +207,7 @@
             <Ro2Chk>0</Ro2Chk>
             <Ro3Chk>0</Ro3Chk>
             <Ir1Chk>1</Ir1Chk>
-            <Ir2Chk>1</Ir2Chk>
+            <Ir2Chk>0</Ir2Chk>
             <Ra1Chk>0</Ra1Chk>
             <Ra2Chk>0</Ra2Chk>
             <Ra3Chk>0</Ra3Chk>
@@ -314,7 +314,7 @@
           </ArmAdsMisc>
           <Cads>
             <interw>1</interw>
-            <Optim>4</Optim>
+            <Optim>2</Optim>
             <oTime>0</oTime>
             <SplitLS>0</SplitLS>
             <OneElfS>1</OneElfS>
@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../BSP;../MID;../APP</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../APP;../BSP;../Plugins/storage_manager;../Plugins/hmi_display;../Plugins/key_input;../Plugins/modbus_master;../Plugins/pid_controller;../Plugins/led_relay</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -1878,17 +1878,22 @@
           </Files>
         </Group>
         <Group>
+          <GroupName>APP</GroupName>
+          <Files>
+            <File>
+              <FileName>app_main.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_main.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
           <GroupName>BSP</GroupName>
           <Files>
             <File>
               <FileName>bsp_main.c</FileName>
               <FileType>1</FileType>
               <FilePath>../BSP/bsp_main.c</FilePath>
-            </File>
-            <File>
-              <FileName>bsp_FLASH.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../BSP/bsp_FLASH.c</FilePath>
             </File>
             <File>
               <FileName>bsp_GPIO.c</FileName>
@@ -1898,77 +1903,92 @@
           </Files>
         </Group>
         <Group>
-          <GroupName>MID</GroupName>
+          <GroupName>PLUG_Storage</GroupName>
           <Files>
             <File>
-              <FileName>mid_main.c</FileName>
+              <FileName>bsp_FLASH.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../MID/mid_main.c</FilePath>
+              <FilePath>../Plugins/storage_manager/bsp_FLASH.c</FilePath>
             </File>
             <File>
               <FileName>mid_FLASH.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../MID/mid_FLASH.c</FilePath>
-            </File>
-            <File>
-              <FileName>mid_TM1650.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../MID/mid_TM1650.c</FilePath>
-            </File>
-            <File>
-              <FileName>mid_SEG.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../MID/mid_SEG.c</FilePath>
-            </File>
-            <File>
-              <FileName>mid_Key.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../MID/mid_Key.c</FilePath>
-            </File>
-            <File>
-              <FileName>mid_signal.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../MID/mid_signal.c</FilePath>
-            </File>
-            <File>
-              <FileName>mid_led.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../MID/mid_led.c</FilePath>
-            </File>
-            <File>
-              <FileName>mid_modbus.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../MID/mid_modbus.c</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>APP</GroupName>
-          <Files>
-            <File>
-              <FileName>app_main.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../APP/app_main.c</FilePath>
+              <FilePath>../Plugins/storage_manager/mid_FLASH.c</FilePath>
             </File>
             <File>
               <FileName>app_Data.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../APP/app_Data.c</FilePath>
+              <FilePath>../Plugins/storage_manager/app_Data.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PLUG_HMI</GroupName>
+          <Files>
+            <File>
+              <FileName>mid_TM1650.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/hmi_display/mid_TM1650.c</FilePath>
             </File>
             <File>
-              <FileName>app_Menu.c</FileName>
+              <FileName>mid_SEG.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../APP/app_Menu.c</FilePath>
+              <FilePath>../Plugins/hmi_display/mid_SEG.c</FilePath>
             </File>
             <File>
               <FileName>app_show.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../APP/app_show.c</FilePath>
+              <FilePath>../Plugins/hmi_display/app_show.c</FilePath>
             </File>
+            <File>
+              <FileName>app_Menu.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/hmi_display/app_Menu.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PLUG_KeyInput</GroupName>
+          <Files>
+            <File>
+              <FileName>mid_Key.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/key_input/mid_Key.c</FilePath>
+            </File>
+            <File>
+              <FileName>mid_signal.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/key_input/mid_signal.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PLUG_Modbus</GroupName>
+          <Files>
+            <File>
+              <FileName>mid_modbus.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/modbus_master/mid_modbus.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PLUG_PID</GroupName>
+          <Files>
             <File>
               <FileName>app_pid.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../APP/app_pid.c</FilePath>
+              <FilePath>../Plugins/pid_controller/app_pid.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PLUG_LED</GroupName>
+          <Files>
+            <File>
+              <FileName>mid_led.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/led_relay/mid_led.c</FilePath>
             </File>
           </Files>
         </Group>
