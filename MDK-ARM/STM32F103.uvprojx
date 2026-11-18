@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../APP;../BSP;../Plugins/storage_manager;../Plugins/hmi_display;../Plugins/key_input;../Plugins/modbus_master;../Plugins/pid_controller;../Plugins/led_relay</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../APP;../BSP;../Plugins/event_router;../Plugins/storage_manager;../Plugins/dt_hmi;../Plugins/tjc_hmi;../Plugins/key_input;../Plugins/signal_input;../Plugins/modbus_master;../Plugins/pid_controller;../Plugins/led_relay</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -1885,6 +1885,11 @@
               <FileType>1</FileType>
               <FilePath>../APP/app_main.c</FilePath>
             </File>
+            <File>
+              <FileName>app_process.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_process.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -1899,6 +1904,16 @@
               <FileName>bsp_GPIO.c</FileName>
               <FileType>1</FileType>
               <FilePath>../BSP/bsp_GPIO.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PLUG_EventRouter</GroupName>
+          <Files>
+            <File>
+              <FileName>mid_router.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/event_router/mid_router.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -1923,27 +1938,47 @@
           </Files>
         </Group>
         <Group>
-          <GroupName>PLUG_HMI</GroupName>
+          <GroupName>PLUG_DT_HMI</GroupName>
           <Files>
             <File>
               <FileName>mid_TM1650.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../Plugins/hmi_display/mid_TM1650.c</FilePath>
+              <FilePath>../Plugins/dt_hmi/mid_TM1650.c</FilePath>
             </File>
             <File>
               <FileName>mid_SEG.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../Plugins/hmi_display/mid_SEG.c</FilePath>
+              <FilePath>../Plugins/dt_hmi/mid_SEG.c</FilePath>
             </File>
             <File>
               <FileName>app_show.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../Plugins/hmi_display/app_show.c</FilePath>
+              <FilePath>../Plugins/dt_hmi/app_show.c</FilePath>
             </File>
             <File>
               <FileName>app_Menu.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../Plugins/hmi_display/app_Menu.c</FilePath>
+              <FilePath>../Plugins/dt_hmi/app_Menu.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PLUG_TJC_HMI</GroupName>
+          <Files>
+            <File>
+              <FileName>bsp_tjc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/tjc_hmi/bsp_tjc.c</FilePath>
+            </File>
+            <File>
+              <FileName>mid_tjc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/tjc_hmi/mid_tjc.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_tjc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/tjc_hmi/app_tjc.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -1955,10 +1990,15 @@
               <FileType>1</FileType>
               <FilePath>../Plugins/key_input/mid_Key.c</FilePath>
             </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PLUG_SignalInput</GroupName>
+          <Files>
             <File>
               <FileName>mid_signal.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../Plugins/key_input/mid_signal.c</FilePath>
+              <FilePath>../Plugins/signal_input/mid_signal.c</FilePath>
             </File>
           </Files>
         </Group>

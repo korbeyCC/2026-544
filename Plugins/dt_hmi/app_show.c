@@ -1,4 +1,14 @@
+/**
+ * @file    app_show.c
+ * @brief   数码管 HMI (区域 B) 显示渲染任务实现
+ */
+
+#include "app_cfg.h"
+
+#if PLUG_ENABLE_DT_HMI
+
 #include "app_Show.h"
+#include "app_main.h"
 #include "app_Data.h"
 #include "app_Menu.h"
 #include "mid_SEG.h"
@@ -21,6 +31,17 @@ void APP_ShowTask(void *pvParameters)
     uint16_t flicker_cnt = 0;
 
     while (1) {
+        /* 上电稳定延时期间显示待机横杠，避免外设未就绪前误显数据 */
+        if (!APP_Startup_IsReady()) {
+            uint8_t dash_idx = CharToSegIndex('-');
+            SEG_W[0] = SEG_W[1] = SEG_W[2] = SEG_W[3] = dash_idx;
+            SEG_Flag[0] = SEG_Flag[1] = SEG_Flag[2] = SEG_Flag[3] = 0;
+            MID_SEG_Display(SEG_W, SEG_Flag, 4, SEG_Show_Data);
+            MID_TM1650_DisplayWrite(SEG_Show_Data, 4);
+            vTaskDelayUntil(&pxPreviousWakeTime, pdMS_TO_TICKS(APP_CFG_SHOW_PERIOD_MS));
+            continue;
+        }
+
         if (adjust_hold_ticks > 0) {
             adjust_hold_ticks--;
         }
@@ -51,7 +72,7 @@ void APP_ShowTask(void *pvParameters)
             SEG_Flag[0] = SEG_Flag[1] = SEG_Flag[2] = SEG_Flag[3] = 0;
             size_t len = strlen(prompt_str);
             for (int i = 0; i < 4; i++) {
-                SEG_W[i] = (i < len) ? CharToSegIndex(prompt_str[i]) : 19;
+                SEG_W[i] = ((size_t)i < len) ? CharToSegIndex(prompt_str[i]) : 19;
             }
         }
         /* ----------------------------------------------------
@@ -71,12 +92,12 @@ void APP_ShowTask(void *pvParameters)
             else {
                 uint32_t param_val = 0;
                 switch (dim2) {
-                    case 0: param_val = reset_factory_flag; break;
-                    case 1: param_val = app_data.param_1; break;
-                    case 2: param_val = app_data.param_2; break;
-                    case 3: param_val = app_data.param_3; break;
-                    case 4: param_val = app_data.param_4; break;
-                    default: param_val = 0; break;
+                    case 0:  param_val = reset_factory_flag; break;
+                    case 1:  param_val = app_data.param_1;   break;
+                    case 2:  param_val = app_data.param_2;   break;
+                    case 3:  param_val = app_data.param_3;   break;
+                    case 4:  param_val = app_data.param_4;   break;
+                    default: param_val = 0;                  break;
                 }
 
                 if (param_val > 9999) param_val = 9999;
@@ -90,7 +111,7 @@ void APP_ShowTask(void *pvParameters)
          * 优先级 4: 主界面 & 实时监测层 (dim1 == 0)
          * ---------------------------------------------------- */
         else {
-            uint32_t val = app_data.param_1; /* 示例：显示当前运行参数或实时采样值 */
+            uint32_t val = app_data.param_1;
             if (val > 9999) val = 9999;
 
             SEG_Flag[0] = SEG_Flag[1] = SEG_Flag[2] = SEG_Flag[3] = 0;
@@ -107,3 +128,5 @@ void APP_ShowTask(void *pvParameters)
         vTaskDelayUntil(&pxPreviousWakeTime, pdMS_TO_TICKS(APP_CFG_SHOW_PERIOD_MS));
     }
 }
+
+#endif /* PLUG_ENABLE_DT_HMI */

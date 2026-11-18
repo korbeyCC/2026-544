@@ -1,11 +1,17 @@
+/**
+ * @file    app_Data.c
+ * @brief   系统参数持久化存储插件实现 (自闭环任务创生 + PVD 掉电保护)
+ */
+
 #include "app_Data.h"
 #include "mid_FLASH.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include <string.h>
 
 APP_DATA_HandleTypeDef app_data;
-volatile uint8_t EEPROMSet    = 0;
-volatile bool g_sys_ready     = false;
+volatile uint8_t       EEPROMSet   = 0;
+volatile bool          g_sys_ready = false;
 
 void APP_Data_Init(void)
 {
@@ -28,10 +34,14 @@ void APP_Data_Init(void)
 #endif
 
     g_sys_ready = true;
+
+    /* 插件自闭环创生参数持久化守护任务 */
+    xTaskCreate(APP_Data_Task, "APP_Data", APP_CFG_STACK_DATA, NULL, APP_CFG_PRIO_DATA, NULL);
 }
 
 void APP_Data_ResetDefault(void)
 {
+    memset(&app_data, 0, sizeof(app_data));
     app_data.magic_number   = APP_CFG_DATA_MAGIC_NUMBER;
     app_data.struct_version = APP_CFG_DATA_STRUCT_VERSION;
     app_data.param_1        = 1000; /* 默认参数 1 */
@@ -46,9 +56,6 @@ void APP_Data_ResetDefault(void)
     APP_Data_Storage();
 }
 
-/**
- * @brief  立即同步将参数保存至内部 Flash (使用 CPU 级中断保护)
- */
 void APP_Data_Storage(void)
 {
     __disable_irq();
@@ -64,9 +71,6 @@ void APP_Data_Storage(void)
     __enable_irq();
 }
 
-/**
- * @brief  参数持久化后台守护任务 (脏标记轮询处理)
- */
 void APP_Data_Task(void *pvParameters)
 {
     (void)pvParameters;
