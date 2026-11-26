@@ -33,6 +33,10 @@
 #include "app_tjc.h"
 #endif
 
+#if PLUG_ENABLE_MODBUS
+#include "mid_modbus.h"
+#endif
+
 #include "FreeRTOS.h"
 #include "task.h"
 #include "semphr.h"
@@ -163,3 +167,25 @@ bool APP_Startup_IsReady(void)
 {
     return s_startup_ready;
 }
+
+#if PLUG_ENABLE_MODBUS
+/**
+ * @brief  HAL 串口空闲/接收完成中断回调桥接 (按注册表自动路由至对应 Modbus 主站)
+ */
+void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
+{
+    (void)MID_Modbus_OnRxEvent(huart, Size);
+}
+
+/**
+ * @brief  HAL 串口硬件错误中断回调桥接 (强 EMI 干扰下 ORE/NE/FE/PE 毫秒级自愈)
+ * @note   Modbus 托管串口执行硬件清理+中断打标 (延迟至 1ms 任务层结算)；
+ *         非 Modbus 的其他 HAL 串口兜底清理硬件错误标志，杜绝 DMA 假死锁死。
+ */
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+    if (!MID_Modbus_OnError(huart)) {
+        MID_Modbus_CleanUartHardware(huart);
+    }
+}
+#endif

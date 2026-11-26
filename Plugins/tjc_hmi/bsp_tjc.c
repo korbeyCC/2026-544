@@ -44,6 +44,17 @@ void BSP_TJC_Init(uint32_t baudrate)
     huart_tjc.Init.OverSampling = UART_OVERSAMPLING_16;
     HAL_UART_Init(&huart_tjc);
 
+    /* 严格按 STM32F103 手册顺序读 SR 再读 DR，清掉上电瞬态毛刺与 ORE/NE/FE/PE 标志 */
+    volatile uint32_t dummy_sr = huart_tjc.Instance->SR;
+    volatile uint32_t dummy_dr = huart_tjc.Instance->DR;
+    (void)dummy_sr;
+    (void)dummy_dr;
+    __HAL_UART_CLEAR_OREFLAG(&huart_tjc);
+    __HAL_UART_CLEAR_NEFLAG(&huart_tjc);
+    __HAL_UART_CLEAR_FEFLAG(&huart_tjc);
+    __HAL_UART_CLEAR_PEFLAG(&huart_tjc);
+    huart_tjc.ErrorCode = HAL_UART_ERROR_NONE;
+
     HAL_NVIC_SetPriority(TJC_USART_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(TJC_USART_IRQn);
     __HAL_UART_ENABLE_IT(&huart_tjc, UART_IT_RXNE);
@@ -51,18 +62,31 @@ void BSP_TJC_Init(uint32_t baudrate)
 
 void BSP_TJC_IRQHandler(void)
 {
-    if (__HAL_UART_GET_FLAG(&huart_tjc, UART_FLAG_RXNE) != RESET) {
+    uint32_t sr = huart_tjc.Instance->SR;
+
+    /* 1. 强 EMI 硬件错误防御：按序读 SR 再读 DR，一次性彻底清除 ORE/NE/FE/PE 并排空残余脏字节 */
+    if ((sr & (USART_SR_ORE | USART_SR_NE | USART_SR_FE | USART_SR_PE)) != 0u) {
+        uint8_t data = (uint8_t)(huart_tjc.Instance->DR & 0x00FFu);
+        /* 仅当无帧错/噪声错/校验错且 RXNE 有效时才保留数据，否则丢弃受污染脏字节 */
+        if ((sr & (USART_SR_NE | USART_SR_FE | USART_SR_PE)) == 0u && (sr & USART_SR_RXNE) != 0u) {
+            uint16_t next_head = (uint16_t)((s_rx_head + 1u) % TJC_RX_RING_BUF_SIZE);
+            if (next_head != s_rx_tail) {
+                s_rx_buf[s_rx_head] = data;
+                s_rx_head           = next_head;
+            }
+        }
+        huart_tjc.ErrorCode = HAL_UART_ERROR_NONE;
+        return;
+    }
+
+    /* 2. 正常单字节接收 */
+    if ((sr & USART_SR_RXNE) != 0u) {
         uint8_t  data      = (uint8_t)(huart_tjc.Instance->DR & 0x00FFu);
         uint16_t next_head = (uint16_t)((s_rx_head + 1u) % TJC_RX_RING_BUF_SIZE);
         if (next_head != s_rx_tail) {
             s_rx_buf[s_rx_head] = data;
             s_rx_head           = next_head;
         }
-        __HAL_UART_CLEAR_FLAG(&huart_tjc, UART_FLAG_RXNE);
-    }
-
-    if (__HAL_UART_GET_FLAG(&huart_tjc, UART_FLAG_ORE) != RESET) {
-        __HAL_UART_CLEAR_OREFLAG(&huart_tjc);
     }
 }
 
