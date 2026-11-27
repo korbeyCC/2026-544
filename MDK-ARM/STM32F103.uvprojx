@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../APP;../BSP;../Plugins/event_router;../Plugins/storage_manager;../Plugins/dt_hmi;../Plugins/tjc_hmi;../Plugins/key_input;../Plugins/signal_input;../Plugins/modbus_master;../Plugins/pid_controller;../Plugins/led_relay</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../APP;../BSP;../Plugins/event_router;../Plugins/storage_manager;../Plugins/dt_hmi;../Plugins/tjc_hmi;../Plugins/key_input;../Plugins/signal_input;../Plugins/modbus_master;../Plugins/modbus_slave;../Plugins/motor_ctrl;../Plugins/pid_controller;../Plugins/led_relay</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -2000,6 +2000,11 @@
               <FileType>1</FileType>
               <FilePath>../Plugins/signal_input/mid_signal.c</FilePath>
             </File>
+            <File>
+              <FileName>mid_sensor_util.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/signal_input/mid_sensor_util.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -2009,6 +2014,26 @@
               <FileName>mid_modbus.c</FileName>
               <FileType>1</FileType>
               <FilePath>../Plugins/modbus_master/mid_modbus.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PLUG_ModbusSlave</GroupName>
+          <Files>
+            <File>
+              <FileName>mid_modbus_slave.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/modbus_slave/mid_modbus_slave.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PLUG_MotorCtrl</GroupName>
+          <Files>
+            <File>
+              <FileName>mid_motor.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/motor_ctrl/mid_motor.c</FilePath>
             </File>
           </Files>
         </Group>

@@ -17,13 +17,15 @@
  *    注: PLUG_ENABLE_DT_HMI 与 PLUG_ENABLE_TJC_HMI 均作为区域 B 显示插件注册 SYS_CH_B，
  *        常规工程按实际屏幕硬件二选一开启。
  * ----------------------------------------------------------------------------- */
-#define PLUG_ENABLE_STORAGE             1  /* 参数持久化存储插件 (Flash读写 + PVD紧急存盘) */
-#define PLUG_ENABLE_LED_RELAY           1  /* 通用开关量/指示灯/继电器输出驱动插件 */
+#define PLUG_ENABLE_STORAGE             1  /* 参数持久化存储插件 (末页配置 + 倒数第2页 PVD 免擦除计数日志) */
+#define PLUG_ENABLE_LED_RELAY           1  /* 通用开关量/指示灯/继电器/非阻塞闪烁与有源蜂鸣节奏插件 */
+#define PLUG_ENABLE_MOTOR_CTRL          0  /* 无刷/直流电机档位调速与防带速换向安全控制插件 (按需开启) */
 #define PLUG_ENABLE_KEY_INPUT           1  /* 面板物理/矩阵按键扫描插件 */
-#define PLUG_ENABLE_SIGNAL_INPUT        1  /* 外部开关量与安全联锁信号扫描插件 */
+#define PLUG_ENABLE_SIGNAL_INPUT        1  /* 外部开关量、安全联锁、ADC 滤波与 FG 脉宽工况插件 */
 #define PLUG_ENABLE_DT_HMI              1  /* 数码管显示与二维参数菜单插件 (TM1650) */
 #define PLUG_ENABLE_TJC_HMI             0  /* 陶晶驰串口屏 MVP 交互插件 (USART1) */
 #define PLUG_ENABLE_MODBUS              0  /* Modbus RTU 主站通讯插件 (默认关闭) */
+#define PLUG_ENABLE_MODBUS_SLAVE        0  /* Modbus RTU 从站通讯插件 (默认关闭，可与主站共用不同串口) */
 #define PLUG_ENABLE_PID                 0  /* PID 闭环控制算法组件使能 (默认关闭) */
 
 /* -----------------------------------------------------------------------------
@@ -74,7 +76,8 @@ extern UART_HandleTypeDef huart1;
  * 6. 参数存储与硬件安全配置
  * ----------------------------------------------------------------------------- */
 #define APP_CFG_DATA_MAGIC_NUMBER       0x5A5A2026u /* Flash 数据头校验魔数 */
-#define APP_CFG_DATA_STRUCT_VERSION     1u          /* 数据结构体版本号 */
-#define APP_CFG_ENABLE_PVD_PROTECT      1           /* 使能硬件 PVD 掉电紧急存盘 */
+#define APP_CFG_DATA_STRUCT_VERSION     2u          /* 数据结构体版本号 (V2: 新增 CRC16 校验与双页隔离) */
+#define APP_CFG_ENABLE_PVD_PROTECT      1           /* 使能硬件 PVD 2.9V 掉电紧急存盘 (含完整 NVIC/EXTI16) */
+#define APP_CFG_ENABLE_PVD_COUNT_LOG    1           /* 开启倒数第 2 页 8B 免擦除追加日志 (掉电 0.25ms 不碰参数页) */
 
 #endif /* __APP_CFG_H */

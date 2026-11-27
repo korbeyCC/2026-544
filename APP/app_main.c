@@ -37,6 +37,14 @@
 #include "mid_modbus.h"
 #endif
 
+#if PLUG_ENABLE_MODBUS_SLAVE
+#include "mid_modbus_slave.h"
+#endif
+
+#if PLUG_ENABLE_MOTOR_CTRL
+#include "mid_motor.h"
+#endif
+
 #include "FreeRTOS.h"
 #include "task.h"
 #include "semphr.h"
@@ -168,24 +176,45 @@ bool APP_Startup_IsReady(void)
     return s_startup_ready;
 }
 
-#if PLUG_ENABLE_MODBUS
+#if PLUG_ENABLE_MODBUS || PLUG_ENABLE_MODBUS_SLAVE
 /**
- * @brief  HAL 串口空闲/接收完成中断回调桥接 (按注册表自动路由至对应 Modbus 主站)
+ * @brief  HAL 串口空闲/接收完成中断回调桥接 (按注册表自动路由至 Modbus 主站 / 从站)
  */
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 {
-    (void)MID_Modbus_OnRxEvent(huart, Size);
+    bool handled = false;
+#if PLUG_ENABLE_MODBUS
+    handled = MID_Modbus_OnRxEvent(huart, Size);
+#endif
+#if PLUG_ENABLE_MODBUS_SLAVE
+    if (!handled) {
+        handled = MID_ModbusSlave_OnRxEvent(huart, Size);
+    }
+#endif
+    (void)handled;
 }
 
 /**
  * @brief  HAL 串口硬件错误中断回调桥接 (强 EMI 干扰下 ORE/NE/FE/PE 毫秒级自愈)
- * @note   Modbus 托管串口执行硬件清理+中断打标 (延迟至 1ms 任务层结算)；
- *         非 Modbus 的其他 HAL 串口兜底清理硬件错误标志，杜绝 DMA 假死锁死。
+ * @note   Modbus 主站/从站托管串口按实例路由恢复；非 Modbus 串口兜底执行 SR->DR 硬件清错。
  */
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
-    if (!MID_Modbus_OnError(huart)) {
+    bool handled = false;
+#if PLUG_ENABLE_MODBUS
+    handled = MID_Modbus_OnError(huart);
+#endif
+#if PLUG_ENABLE_MODBUS_SLAVE
+    if (!handled) {
+        handled = MID_ModbusSlave_OnError(huart);
+    }
+#endif
+    if (!handled) {
+#if PLUG_ENABLE_MODBUS
         MID_Modbus_CleanUartHardware(huart);
+#elif PLUG_ENABLE_MODBUS_SLAVE
+        MID_ModbusSlave_CleanUartHardware(huart);
+#endif
     }
 }
 #endif
