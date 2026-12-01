@@ -50,6 +50,9 @@ virtualFolder:
             - path: Drivers/STM32F1xx_HAL_Driver/Src/stm32f1xx_hal_flash_ex.c
             - path: Drivers/STM32F1xx_HAL_Driver/Src/stm32f1xx_hal_exti.c
             - path: Drivers/STM32F1xx_HAL_Driver/Src/stm32f1xx_hal_uart.c
+            - path: Drivers/STM32F1xx_HAL_Driver/Src/stm32f1xx_hal_adc.c
+            - path: Drivers/STM32F1xx_HAL_Driver/Src/stm32f1xx_hal_adc_ex.c
+            - path: Drivers/STM32F1xx_HAL_Driver/Src/stm32f1xx_hal_iwdg.c
           folders: []
     - name: Middlewares
       files: []
@@ -77,48 +80,11 @@ virtualFolder:
         - path: BSP/bsp_main.c
         - path: BSP/bsp_GPIO.c
       folders: []
-    - name: PLUG_EventRouter
-      files:
-        - path: Plugins/event_router/mid_router.c
-      folders: []
     - name: PLUG_Storage
       files:
         - path: Plugins/storage_manager/bsp_FLASH.c
         - path: Plugins/storage_manager/mid_FLASH.c
         - path: Plugins/storage_manager/app_Data.c
-      folders: []
-    - name: PLUG_DT_HMI
-      files:
-        - path: Plugins/dt_hmi/mid_TM1650.c
-        - path: Plugins/dt_hmi/mid_SEG.c
-        - path: Plugins/dt_hmi/app_show.c
-        - path: Plugins/dt_hmi/app_Menu.c
-      folders: []
-    - name: PLUG_TJC_HMI
-      files:
-        - path: Plugins/tjc_hmi/bsp_tjc.c
-        - path: Plugins/tjc_hmi/mid_tjc.c
-        - path: Plugins/tjc_hmi/app_tjc.c
-      folders: []
-    - name: PLUG_KeyInput
-      files:
-        - path: Plugins/key_input/mid_Key.c
-      folders: []
-    - name: PLUG_SignalInput
-      files:
-        - path: Plugins/signal_input/mid_signal.c
-      folders: []
-    - name: PLUG_Modbus
-      files:
-        - path: Plugins/modbus_master/mid_modbus.c
-      folders: []
-    - name: PLUG_PID
-      files:
-        - path: Plugins/pid_controller/app_pid.c
-      folders: []
-    - name: PLUG_LED
-      files:
-        - path: Plugins/led_relay/mid_led.c
       folders: []
     - name: ::CMSIS
       files: []
@@ -144,15 +110,7 @@ targets:
         - Drivers/CMSIS/Include
         - APP
         - BSP
-        - Plugins/event_router
         - Plugins/storage_manager
-        - Plugins/dt_hmi
-        - Plugins/tjc_hmi
-        - Plugins/key_input
-        - Plugins/signal_input
-        - Plugins/modbus_master
-        - Plugins/pid_controller
-        - Plugins/led_relay
         - .cmsis/include
         - MDK-ARM/RTE/_STM32F103
       libList: []

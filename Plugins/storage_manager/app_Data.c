@@ -39,9 +39,11 @@ volatile bool          g_sys_ready = false;
 /* 倒数第 2 页高频计数运行值与上次落盘快照 */
 static volatile uint32_t s_pvd_count       = 0u;
 static volatile uint16_t s_pvd_aux         = 0u;
+#if APP_CFG_ENABLE_PVD_COUNT_LOG
 static uint32_t          s_saved_pvd_count = 0u;
 static uint16_t          s_saved_pvd_aux   = 0u;
 static uint16_t          s_cnt_next_slot   = 0u;
+#endif
 
 /**
  * @brief  通用 Modbus CRC16 校验计算 (多项式 0xA001, 初值 0xFFFF)
