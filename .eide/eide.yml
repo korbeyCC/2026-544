@@ -79,6 +79,7 @@ virtualFolder:
       files:
         - path: BSP/bsp_main.c
         - path: BSP/bsp_GPIO.c
+        - path: BSP/bsp_ws2812.c
       folders: []
     - name: PLUG_Storage
       files:
@@ -231,4 +232,14 @@ targets:
         otherCmds: ""
         proType: 1
         speed: 8000
-    uploader: JLink
+      STLink:
+        address: "0x8000000"
+        bin: ""
+        elFile: None
+        optionBytes: .eide/stm32f103.st.option.bytes.ini
+        otherCmds: ""
+        proType: SWD
+        resetMode: default
+        runAfterProgram: true
+        speed: 4000
+    uploader: STLink

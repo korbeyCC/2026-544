@@ -22,6 +22,7 @@
 #include "stm32f1xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "bsp_ws2812.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -188,5 +189,11 @@ void TIM4_IRQHandler(void)
 }
 
 /* USER CODE BEGIN 1 */
-
+/**
+ * @brief  DMA1_Channel2 中断入口 (服务于 WS2812B TIM2_UP 乒乓缓冲，抢占优先级 1)
+ */
+void DMA1_Channel2_IRQHandler(void)
+{
+  BSP_WS2812_DmaIrqHandler();
+}
 /* USER CODE END 1 */

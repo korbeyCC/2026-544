@@ -12,6 +12,7 @@
 #include "app_Data.h"
 #include "bsp_FLASH.h"
 #include "mid_FLASH.h"
+#include "bsp_ws2812.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include <stddef.h>
@@ -253,7 +254,10 @@ bool APP_Data_Storage(void)
         return true;
     }
 
-    /* 3. 关中断安全擦除并写入倒数第 1 页 */
+    /* 3. 等待灯带 DMA 帧空闲并加锁，防止擦页挂起 20~40ms 期间导致灯带闪花 */
+    (void)BSP_WS2812_LockAndWaitIdle(15u);
+
+    /* 4. 关中断安全擦除并写入倒数第 1 页 */
     uint32_t base_addr   = MID_FLASH_AddressTransition(APP_FLASH_CFG_PAGE_ID);
     uint32_t target_addr = base_addr;
 
@@ -263,6 +267,9 @@ bool APP_Data_Storage(void)
     MID_FLASH_WrithData(&target_addr, (uint16_t)sizeof(APP_DATA_HandleTypeDef), (uint16_t *)&snap);
     MID_FLASH_Lock();
     __enable_irq();
+
+    /* 5. 恢复灯带刷新许可 */
+    BSP_WS2812_Unlock();
 
     /* 4. 写后回读校验 */
     read_addr = base_addr;
