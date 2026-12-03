@@ -1906,6 +1906,11 @@
               <FilePath>../APP/app_fsr.c</FilePath>
             </File>
             <File>
+              <FileName>app_ble_proto.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_ble_proto.c</FilePath>
+            </File>
+            <File>
               <FileName>app_process.c</FileName>
               <FileType>1</FileType>
               <FilePath>../APP/app_process.c</FilePath>
@@ -1934,6 +1939,16 @@
               <FileName>bsp_fsr_adc.c</FileName>
               <FileType>1</FileType>
               <FilePath>../BSP/bsp_fsr_adc.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_ble_uart.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../BSP/bsp_ble_uart.c</FilePath>
+            </File>
+            <File>
+              <FileName>ring_buffer.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../BSP/ring_buffer.c</FilePath>
             </File>
           </Files>
         </Group>

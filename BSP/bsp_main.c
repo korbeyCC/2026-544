@@ -7,9 +7,10 @@
 #include "bsp_GPIO.h"
 #include "bsp_ws2812.h"
 #include "bsp_fsr_adc.h"
+#include "bsp_ble_uart.h"
 
 /**
- * @brief  初始化全部底层板级外设驱动 (GPIO 安全初态 -> WS2812B 乒乓 DMA -> 压感 ADC/MUX)
+ * @brief  初始化全部底层板级外设驱动 (GPIO -> WS2812B -> 压感 ADC/MUX -> 蓝牙 USART1)
  * @param  无
  * @retval 无
  */
@@ -23,4 +24,7 @@ void BSP_Init(void)
 
     /* 3. 10 路压感多路复用与 ADC1_IN4 (PA4, 12MHz + 自校准) 初始化 */
     BSP_FSR_ADC_Init();
+
+    /* 4. 蓝牙模块 HF-BL500 USART1 (PA9/PA10, 115200) + DMA + SPSC 环形缓冲初始化 */
+    BSP_BLE_Init();
 }

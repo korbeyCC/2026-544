@@ -74,6 +74,7 @@ virtualFolder:
       files:
         - path: APP/app_main.c
         - path: APP/app_fsr.c
+        - path: APP/app_ble_proto.c
         - path: APP/app_process.c
       folders: []
     - name: BSP
@@ -82,6 +83,8 @@ virtualFolder:
         - path: BSP/bsp_GPIO.c
         - path: BSP/bsp_ws2812.c
         - path: BSP/bsp_fsr_adc.c
+        - path: BSP/bsp_ble_uart.c
+        - path: BSP/ring_buffer.c
       folders: []
     - name: PLUG_Storage
       files:

@@ -6,6 +6,7 @@
 #include "app_main.h"
 #include "bsp_main.h"
 #include "app_fsr.h"
+#include "app_ble_proto.h"
 #include "app_process.h"
 
 #if PLUG_ENABLE_STORAGE
@@ -27,7 +28,7 @@ void APP_Init(void)
 {
     s_startup_ready = false;
 
-    /* 1. 硬件板级基座初始化 (含禁用 JTAG、安全 GPIO 初态、灯带与压感底层) */
+    /* 1. 硬件板级基座初始化 (GPIO / 灯带 DMA / 压感 ADC / 蓝牙 USART1 DMA) */
     BSP_Init();
 
     /* 2. 参数持久化存储初始化 (装载 Flash 末页配置，创建后台落盘任务) */
@@ -38,10 +39,13 @@ void APP_Init(void)
     /* 3. 10 路压感分时采样、双型号克数换算与事件缓存任务初始化 */
     APP_FSR_Init();
 
-    /* 4. 主业务调度任务初始化 */
+    /* 4. 蓝牙透传接收与协议任务初始化 (绑定 USART1 DMA 中断通知) */
+    APP_BLE_Init();
+
+    /* 5. 主业务调度任务初始化 */
     APP_Process_Init();
 
-    /* 5. 等待上电电源与外设稳定后放开业务运行 */
+    /* 6. 等待上电电源与外设稳定后放开业务运行 */
     vTaskDelay(pdMS_TO_TICKS(APP_CFG_STARTUP_DELAY_MS));
     s_startup_ready = true;
 }

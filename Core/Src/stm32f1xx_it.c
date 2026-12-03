@@ -23,6 +23,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "bsp_ws2812.h"
+#include "bsp_ble_uart.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -195,5 +196,29 @@ void TIM4_IRQHandler(void)
 void DMA1_Channel2_IRQHandler(void)
 {
   BSP_WS2812_DmaIrqHandler();
+}
+
+/**
+ * @brief  DMA1_Channel4 中断入口 (服务于蓝牙 USART1_TX，抢占优先级 6)
+ */
+void DMA1_Channel4_IRQHandler(void)
+{
+  BSP_BLE_DmaTxIrqHandler();
+}
+
+/**
+ * @brief  DMA1_Channel5 中断入口 (服务于蓝牙 USART1_RX 循环接收，抢占优先级 6)
+ */
+void DMA1_Channel5_IRQHandler(void)
+{
+  BSP_BLE_DmaRxIrqHandler();
+}
+
+/**
+ * @brief  USART1 全局中断入口 (服务于蓝牙 IDLE 断帧、TC 与错误自愈，抢占优先级 6)
+ */
+void USART1_IRQHandler(void)
+{
+  BSP_BLE_UartIrqHandler();
 }
 /* USER CODE END 1 */
