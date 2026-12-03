@@ -5,6 +5,7 @@
 
 #include "app_main.h"
 #include "bsp_main.h"
+#include "app_fsr.h"
 #include "app_process.h"
 
 #if PLUG_ENABLE_STORAGE
@@ -26,7 +27,7 @@ void APP_Init(void)
 {
     s_startup_ready = false;
 
-    /* 1. 硬件板级基座初始化 (含禁用 JTAG 与安全 GPIO 初态) */
+    /* 1. 硬件板级基座初始化 (含禁用 JTAG、安全 GPIO 初态、灯带与压感底层) */
     BSP_Init();
 
     /* 2. 参数持久化存储初始化 (装载 Flash 末页配置，创建后台落盘任务) */
@@ -34,10 +35,13 @@ void APP_Init(void)
     APP_Data_Init();
 #endif
 
-    /* 3. 主业务调度任务初始化 */
+    /* 3. 10 路压感分时采样、双型号克数换算与事件缓存任务初始化 */
+    APP_FSR_Init();
+
+    /* 4. 主业务调度任务初始化 */
     APP_Process_Init();
 
-    /* 4. 等待上电电源与外设稳定后放开业务运行 */
+    /* 5. 等待上电电源与外设稳定后放开业务运行 */
     vTaskDelay(pdMS_TO_TICKS(APP_CFG_STARTUP_DELAY_MS));
     s_startup_ready = true;
 }

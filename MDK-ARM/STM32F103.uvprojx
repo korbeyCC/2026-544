@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../APP;../BSP;../Plugins/event_router;../Plugins/storage_manager;../Plugins/dt_hmi;../Plugins/tjc_hmi;../Plugins/key_input;../Plugins/signal_input;../Plugins/modbus_master;../Plugins/modbus_slave;../Plugins/motor_ctrl;../Plugins/pid_controller;../Plugins/led_relay</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../APP;../BSP;../Plugins/storage_manager</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -1241,6 +1241,21 @@
               <FileType>1</FileType>
               <FilePath>../Drivers/STM32F1xx_HAL_Driver/Src/stm32f1xx_hal_uart.c</FilePath>
             </File>
+            <File>
+              <FileName>stm32f1xx_hal_adc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Drivers/STM32F1xx_HAL_Driver/Src/stm32f1xx_hal_adc.c</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f1xx_hal_adc_ex.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Drivers/STM32F1xx_HAL_Driver/Src/stm32f1xx_hal_adc_ex.c</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f1xx_hal_iwdg.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Drivers/STM32F1xx_HAL_Driver/Src/stm32f1xx_hal_iwdg.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -1886,6 +1901,11 @@
               <FilePath>../APP/app_main.c</FilePath>
             </File>
             <File>
+              <FileName>app_fsr.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_fsr.c</FilePath>
+            </File>
+            <File>
               <FileName>app_process.c</FileName>
               <FileType>1</FileType>
               <FilePath>../APP/app_process.c</FilePath>
@@ -1905,15 +1925,15 @@
               <FileType>1</FileType>
               <FilePath>../BSP/bsp_GPIO.c</FilePath>
             </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>PLUG_EventRouter</GroupName>
-          <Files>
             <File>
-              <FileName>mid_router.c</FileName>
+              <FileName>bsp_ws2812.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../Plugins/event_router/mid_router.c</FilePath>
+              <FilePath>../BSP/bsp_ws2812.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_fsr_adc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../BSP/bsp_fsr_adc.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -1934,126 +1954,6 @@
               <FileName>app_Data.c</FileName>
               <FileType>1</FileType>
               <FilePath>../Plugins/storage_manager/app_Data.c</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>PLUG_DT_HMI</GroupName>
-          <Files>
-            <File>
-              <FileName>mid_TM1650.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/dt_hmi/mid_TM1650.c</FilePath>
-            </File>
-            <File>
-              <FileName>mid_SEG.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/dt_hmi/mid_SEG.c</FilePath>
-            </File>
-            <File>
-              <FileName>app_show.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/dt_hmi/app_show.c</FilePath>
-            </File>
-            <File>
-              <FileName>app_Menu.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/dt_hmi/app_Menu.c</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>PLUG_TJC_HMI</GroupName>
-          <Files>
-            <File>
-              <FileName>bsp_tjc.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/tjc_hmi/bsp_tjc.c</FilePath>
-            </File>
-            <File>
-              <FileName>mid_tjc.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/tjc_hmi/mid_tjc.c</FilePath>
-            </File>
-            <File>
-              <FileName>app_tjc.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/tjc_hmi/app_tjc.c</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>PLUG_KeyInput</GroupName>
-          <Files>
-            <File>
-              <FileName>mid_Key.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/key_input/mid_Key.c</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>PLUG_SignalInput</GroupName>
-          <Files>
-            <File>
-              <FileName>mid_signal.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/signal_input/mid_signal.c</FilePath>
-            </File>
-            <File>
-              <FileName>mid_sensor_util.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/signal_input/mid_sensor_util.c</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>PLUG_Modbus</GroupName>
-          <Files>
-            <File>
-              <FileName>mid_modbus.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/modbus_master/mid_modbus.c</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>PLUG_ModbusSlave</GroupName>
-          <Files>
-            <File>
-              <FileName>mid_modbus_slave.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/modbus_slave/mid_modbus_slave.c</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>PLUG_MotorCtrl</GroupName>
-          <Files>
-            <File>
-              <FileName>mid_motor.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/motor_ctrl/mid_motor.c</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>PLUG_PID</GroupName>
-          <Files>
-            <File>
-              <FileName>app_pid.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/pid_controller/app_pid.c</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>PLUG_LED</GroupName>
-          <Files>
-            <File>
-              <FileName>mid_led.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../Plugins/led_relay/mid_led.c</FilePath>
             </File>
           </Files>
         </Group>
