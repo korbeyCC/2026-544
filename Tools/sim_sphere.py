@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
 from matplotlib.patches import Rectangle
 from matplotlib.widgets import Slider, Button
-
+import time
 
 # ==============================================================================
 #                     一、全局参数配置区（对齐规格书 V1.0，集中调参）
@@ -55,10 +55,10 @@ RIPPLE_SPEED_MIN      = 2.8     # 轻压波速 (LUT 距离 / 20ms)
 RIPPLE_SPEED_MAX      = 6.0     # 满压波速 (LUT 距离 / 20ms)
 RIPPLE_WIDTH_MIN      = 24.0    # 轻压波峰半宽 (LUT 距离)
 RIPPLE_WIDTH_MAX      = 34.0    # 满压波峰半宽 (LUT 距离)
-RIPPLE_ENV_MIN        = 0.85    # 轻压波峰初始峰值强度 (0~1)
+RIPPLE_ENV_MIN        = 0.60    # 轻压波峰初始峰值强度 (0~1)
 RIPPLE_ENV_MAX        = 1.00    # 满压波峰初始峰值强度 (0~1)
-RIPPLE_FADE_TAIL      = 0.40    # 尾段 S 曲线缓出占比 (彻底消除中途戛然而止)
-RIPPLE_LIFE_EPS       = 0.005   # 寿命低于该值回收槽位
+RIPPLE_FADE_TAIL      = 0.60    # 尾段 S 曲线缓出占比 (彻底消除中途戛然而止)
+RIPPLE_LIFE_EPS       = 0.002   # 寿命低于该值回收槽位
 
 # ---------- 6. 第 4 层：行亮度硬上限 & 仿真交互 ----------
 ROW_BRI_LIMIT_PCT     = [90, 100, 100, 90, 85, 70, 55, 40, 25, 15]
@@ -155,15 +155,13 @@ class SphereLightEngine:
         self.guard_ms = 0
         self.guard_delta = 0.0
 
-        # 外部交互输入
+       # 外部交互输入（键盘长按 / 鼠标左键按住 / 鼠标右键锁定 / 快点防漏锁存）
         self.key_held = np.zeros(NUM_ZONES, dtype=bool)
-        self.pulse_ms = np.zeros(NUM_ZONES, dtype=np.int32)
-        self.pulse_target_p = np.zeros(NUM_ZONES, dtype=np.float32)
+        self.mouse_held = np.zeros(NUM_ZONES, dtype=bool)
+        self.mouse_locked = np.zeros(NUM_ZONES, dtype=bool)
+        self.press_latched = np.zeros(NUM_ZONES, dtype=bool)
         self.slider_pressure = SIM_DEFAULT_PRESSURE
 
-    def trigger_pulse(self, zone: int, pressure: float, duration_ms: int = SIM_CLICK_PULSE_MS):
-        self.pulse_ms[zone] = duration_ms
-        self.pulse_target_p[zone] = pressure
 
     def _standby_color(self) -> np.ndarray:
         phase = 0.5 * (1.0 - math.cos(2.0 * math.pi * (self.tick_ms % STANDBY_PERIOD_MS) / STANDBY_PERIOD_MS))
@@ -243,6 +241,7 @@ class SphereLightEngine:
             )
             self._session_deep_max = 0.0
         self._was_any_active = any_active_now
+        self.press_latched[:] = False
 
     def step_20ms(self) -> np.ndarray:
         self.tick_ms += RENDER_DT_MS
@@ -251,11 +250,8 @@ class SphereLightEngine:
             self.guard_ms = max(0, self.guard_ms - RENDER_DT_MS)
 
         for z in range(NUM_ZONES):
-            if self.key_held[z]:
+            if self.key_held[z] or self.mouse_held[z] or self.mouse_locked[z] or self.press_latched[z]:
                 self.zone_pressure[z] = self.slider_pressure
-            elif self.pulse_ms[z] > 0:
-                self.pulse_ms[z] -= RENDER_DT_MS
-                self.zone_pressure[z] = self.pulse_target_p[z]
             else:
                 self.zone_pressure[z] = 0.0
 
@@ -403,35 +399,89 @@ def main():
     btn_cap.on_clicked(toggle_row_cap)
 
     btns = []
+    ax_to_zone = {}
     for z in range(NUM_ZONES):
         ax_b = fig.add_axes([0.04 + z * 0.092, 0.02, 0.082, 0.05])
         b = Button(ax_b, f"按 Z{z}", color="#1e293b", hovercolor="#334155")
-        b.on_clicked(lambda _, idx=z: engine.trigger_pulse(idx, engine.slider_pressure))
         btns.append(b)
+        ax_to_zone[ax_b] = z
+
+    def refresh_btn_style():
+        for z, b in enumerate(btns):
+            if engine.mouse_held[z] or engine.key_held[z]:
+                col, hcol = "#0284c7", "#0284c7"      # 按住中：高亮蓝
+            elif engine.mouse_locked[z]:
+                col, hcol = "#b45309", "#d97706"      # 右键锁定：琥珀橙
+            else:
+                col, hcol = "#1e293b", "#334155"      # 空闲：深灰蓝
+            b.color, b.hovercolor = col, hcol
+            b.ax.set_facecolor(col)
+        fig.canvas.draw_idle()
+
+    def on_mouse_press(e):
+        if e.inaxes not in ax_to_zone:
+            return
+        z = ax_to_zone[e.inaxes]
+        if e.button == 1:                             # 左键按下：立即保持按压
+            engine.mouse_held[z] = True
+            engine.press_latched[z] = True
+            refresh_btn_style()
+        elif e.button == 3:                           # 右键单击：切换锁定按压（方便拖滑块或多指测试）
+            engine.mouse_locked[z] = not engine.mouse_locked[z]
+            if engine.mouse_locked[z]:
+                engine.press_latched[z] = True
+            refresh_btn_style()
+
+    def on_mouse_release(e):
+        # 无论鼠标是否拖离按钮区域，左键松开一律释放，防止卡键
+        if e.button == 1 and np.any(engine.mouse_held):
+            engine.mouse_held[:] = False
+            refresh_btn_style()
 
     def on_key_press(e):
         if e.key in "0123456789":
-            engine.key_held[int(e.key)] = True
+            z = int(e.key)
+            engine.key_held[z] = True
+            engine.press_latched[z] = True
+            refresh_btn_style()
 
     def on_key_release(e):
         if e.key in "0123456789":
             engine.key_held[int(e.key)] = False
+            refresh_btn_style()
 
+    fig.canvas.mpl_connect("button_press_event", on_mouse_press)
+    fig.canvas.mpl_connect("button_release_event", on_mouse_release)
     fig.canvas.mpl_connect("key_press_event", on_key_press)
     fig.canvas.mpl_connect("key_release_event", on_key_release)
 
+    last_t = time.perf_counter()
+    acc_ms = float(RENDER_DT_MS)
+
     def update(_):
-        rgb = engine.step_20ms()
+        nonlocal last_t, acc_ms
+        now = time.perf_counter()
+        # 真实流逝时间（上限 200ms 防止拖动窗口暂停后瞬间暴走）
+        dt_ms = min(200.0, (now - last_t) * 1000.0)
+        last_t = now
+        acc_ms += dt_ms
+
+        rgb = None
+        while acc_ms >= RENDER_DT_MS:
+            rgb = engine.step_20ms()
+            acc_ms -= RENDER_DT_MS
+
+        if rgb is None:
+            return sc3d, im2d, im_peek, status_txt
+
         sc3d.set_color(rgb)
-        # 列优先 (15, 10, 3) 转置成图像矩阵 (10行, 15列, 3)
         im2d.set_data(rgb.reshape(NUM_COLS, NUM_ROWS, 3).transpose(1, 0, 2))
-        # 更新 10 颗窥视样带预览
         im_peek.set_data(rgb[PEEK_LOGIC_IDX][None, :, :])
         status_txt.set_text(
             f"活跃涟漪: {len(engine.ripples)}/{RIPPLE_MAX_SLOTS}   |   "
             f"保护窗剩余: {engine.guard_ms:3d}ms   |   "
             f"全局余光恢复: {'是' if engine.global_recovering else '否'}   |   "
-            f"长按数字键 0~9 + 拖滑块可测全色环与回退解锁"
+            f"真实帧率: {1000.0 / max(1.0, dt_ms):.0f}fps"
         )
         return sc3d, im2d, im_peek, status_txt
 
