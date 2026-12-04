@@ -91,7 +91,7 @@ class SphereLightEngine:
         if self.guard_ms > 0:
             if delta <= self.guard_delta:
                 return  # 丢弃弱触发
-            # 更强追加：旧涟漪衰减加强 50%，速度不变
+            # 更强追加：旧涟漪寿命消耗加快 50%，速度不变，依然平滑淡出
             for r in self.ripples:
                 r["decay"] = r["decay"] * 1.5
 
@@ -99,17 +99,25 @@ class SphereLightEngine:
         self.guard_delta = delta
 
         norm_p = np.clip(pressure / 1000.0, 0.0, 1.0)
+        max_radius = 55.0 + 200.0 * norm_p     # 55 ~ 255
+        speed = 4.2 + 1.8 * norm_p             # 每 20ms 推进的 LUT 距离
+        width = 24.0 + 10.0 * norm_p           # 波峰半宽
+
+        # 关键修复：按目标总行程反推每帧寿命衰减率，走到终点刚好归零
+        travel_dist = max_radius + width
+        total_frames = max(1.0, travel_dist / speed)
+
         new_rip = {
             "origin": zone,
             "radius": 0.0,
-            "max_radius": 55.0 + 200.0 * norm_p,   # 55 ~ 255 (正对侧)
-            "speed": 4.2 + 1.8 * norm_p,           # 每 20ms 推进的 LUT 距离
-            "width": 24.0 + 10.0 * norm_p,         # 波峰半宽
-            "env": 0.85 + 0.15 * norm_p,           # 初始包络强度
-            "decay": 0.016 - 0.005 * norm_p,       # 每帧衰减率
+            "speed": speed,
+            "width": width,
+            "init_env": 0.85 + 0.15 * norm_p,  # 初始峰值强度
+            "life": 1.0,                       # 剩余寿命 1.0 -> 0.0
+            "decay": 1.0 / total_frames,       # 行程与衰减严格绑定
         }
         if len(self.ripples) >= 8:
-            self.ripples.pop(0)  # 满 8 槽回收最早槽位
+            self.ripples.pop(0)
         self.ripples.append(new_rip)
 
     def _step_fsr_100ms(self):
@@ -230,19 +238,22 @@ class SphereLightEngine:
         alive = []
         for r in self.ripples:
             r["radius"] += r["speed"]
-            r["env"] -= r["decay"]
-            if r["env"] > 0.01 and r["radius"] <= r["max_radius"] + r["width"]:
+            r["life"] -= r["decay"]
+            if r["life"] > 0.005:
+                # 最后 40% 寿命段做 S 曲线平滑缓出，彻底消除戛然而止感
+                fade = min(1.0, r["life"] / 0.40)
+                smooth_fade = fade * fade * (3.0 - 2.0 * fade)
+                cur_env = r["init_env"] * smooth_fade
+
                 d = DIST_LUT[r["origin"]].astype(np.float32)
                 diff = np.abs(d - r["radius"])
                 mask = diff < r["width"]
                 if np.any(mask):
-                    # 二次平滑波峰
                     u = diff[mask] / r["width"]
-                    w_rip_sum[mask] += (1.0 - u * u) * r["env"]
+                    w_rip_sum[mask] += (1.0 - u * u) * cur_env
                 alive.append(r)
         self.ripples = alive
         w_rip_sum = np.clip(w_rip_sum, 0.0, 1.0)[:, None]
-        # 向 100% 纯白 (255) 提拉
         canvas = canvas + (255.0 - canvas) * w_rip_sum
 
         # ---------- 第 4 层：行亮度硬上限兜底 ----------
@@ -256,41 +267,62 @@ class SphereLightEngine:
 def main():
     engine = SphereLightEngine()
     plt.style.use("dark_background")
-    fig = plt.figure(figsize=(12.5, 6.8))
+    # 必须写在 style.use 之后，防止被主题重置回 DejaVu Sans
+    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "Noto Sans CJK SC"]
+    plt.rcParams["axes.unicode_minus"] = False
+
+    fig = plt.figure(figsize=(12.8, 7.2))
     fig.canvas.manager.set_window_title("15x10 球面压感灯光引擎仿真（基于生成 LUT）")
 
     ax3d = fig.add_subplot(121, projection="3d")
     ax2d = fig.add_subplot(122)
-    plt.subplots_adjust(bottom=0.24, top=0.90, left=0.04, right=0.97, wspace=0.15)
+    plt.subplots_adjust(bottom=0.23, top=0.86, left=0.03, right=0.97, wspace=0.14)
 
-    # 3D 球面散点
-    ax3d.set_title("3D 球面视角（鼠标拖拽旋转 / 按键盘 0~9 长按光区）", fontsize=10)
-    sc3d = ax3d.scatter(LED_XYZ[:, 0], LED_XYZ[:, 1], LED_XYZ[:, 2], s=85, c=np.zeros((NUM_LEDS, 3)), edgecolors="none")
+    # 3D 球面散点（关掉 depthshade，避免真实亮度被暗化干扰）
+    ax3d.set_title("3D 球面视角（拖拽旋转 / 键盘 0~9 长按光区）", fontsize=10.5, pad=10)
+    sc3d = ax3d.scatter(
+        LED_XYZ[:, 0], LED_XYZ[:, 1], LED_XYZ[:, 2],
+        s=95, c=np.zeros((NUM_LEDS, 3)), depthshade=False
+    )
     for z in range(NUM_ZONES):
-        zx, zy, zz = ZONE_XYZ[z] * 1.12
-        ax3d.text(zx, zy, zz, f"Z{z}", color="#7dd3fc", fontsize=8, ha="center", va="center")
+        zx, zy, zz = ZONE_XYZ[z] * 1.15
+        ax3d.text(zx, zy, zz, f"Z{z}", color="#38bdf8", fontsize=9, fontweight="bold", ha="center", va="center")
     ax3d.set_box_aspect([1, 1, 1])
     ax3d.set_axis_off()
 
-    # 2D 展开矩阵视图 (10 行 x 15 列)
-    ax2d.set_title("2D 逻辑展开图 (10行 x 15列，第14列无缝绕回第0列)", fontsize=10)
+    # 2D 展开矩阵视图（加细网格线，清晰分辨每颗灯珠）
+    ax2d.set_title("2D 逻辑展开图（10行 × 15列，第14列绕回第0列）", fontsize=10.5, pad=10)
     im2d = ax2d.imshow(np.zeros((NUM_ROWS, NUM_COLS, 3)), interpolation="nearest", aspect="auto")
+    ax2d.set_xticks(np.arange(NUM_COLS))
+    ax2d.set_yticks(np.arange(NUM_ROWS))
+    ax2d.set_xticks(np.arange(-0.5, NUM_COLS, 1), minor=True)
+    ax2d.set_yticks(np.arange(-0.5, NUM_ROWS, 1), minor=True)
+    ax2d.grid(which="minor", color="#0f172a", linestyle="-", linewidth=1.2)
+    ax2d.tick_params(which="minor", bottom=False, left=False)
     ax2d.set_xlabel("列 Col (0~14)")
     ax2d.set_ylabel("行 Row (0顶 ~ 9底)")
-    status_txt = fig.text(0.04, 0.94, "", color="#e2e8f0", fontsize=9.5)
 
-    # 底部控件：压力滑块 + 10 个光区触发按钮 + 行上限开关
-    ax_slider = fig.add_axes([0.10, 0.13, 0.52, 0.035])
-    sl_p = Slider(ax_slider, "按压力度(‰)", 150, 1000, valinit=650, valstep=10)
+    status_txt = fig.text(0.03, 0.94, "", color="#e2e8f0", fontsize=10)
+
+    # 底部控件：压力滑块 + 明确带状态的开关按钮（替代易隐身的 CheckButtons）
+    ax_slider = fig.add_axes([0.11, 0.13, 0.56, 0.035])
+    sl_p = Slider(ax_slider, "按压力度(‰)", 150, 1000, valinit=650, valstep=10, color="#38bdf8")
     sl_p.on_changed(lambda v: setattr(engine, "slider_pressure", float(v)))
 
-    ax_chk = fig.add_axes([0.68, 0.11, 0.25, 0.07], frameon=False)
-    chk = CheckButtons(ax_chk, ["启用行亮度上限(90%~15%)"], [True])
-    chk.on_clicked(lambda _: setattr(engine, "enable_row_cap", not engine.enable_row_cap))
+    ax_cap = fig.add_axes([0.75, 0.12, 0.21, 0.055])
+    btn_cap = Button(ax_cap, "行亮度上限(90%~15%): 开", color="#0f766e", hovercolor="#115e59")
+
+    def toggle_row_cap(_):
+        engine.enable_row_cap = not engine.enable_row_cap
+        btn_cap.label.set_text(f"行亮度上限(90%~15%): {'开' if engine.enable_row_cap else '关'}")
+        btn_cap.color = "#0f766e" if engine.enable_row_cap else "#475569"
+        btn_cap.hovercolor = "#115e59" if engine.enable_row_cap else "#64748b"
+
+    btn_cap.on_clicked(toggle_row_cap)
 
     btns = []
     for z in range(NUM_ZONES):
-        ax_b = fig.add_axes([0.05 + z * 0.09, 0.03, 0.08, 0.055])
+        ax_b = fig.add_axes([0.04 + z * 0.092, 0.03, 0.082, 0.055])
         b = Button(ax_b, f"按 Z{z}", color="#1e293b", hovercolor="#334155")
         b.on_clicked(lambda _, idx=z: engine.trigger_pulse(idx, engine.slider_pressure))
         btns.append(b)
@@ -308,17 +340,16 @@ def main():
 
     def update(_):
         rgb = engine.step_20ms()
-        sc3d.set_facecolors(rgb)
+        sc3d.set_color(rgb)
         im2d.set_data(rgb.reshape(NUM_ROWS, NUM_COLS, 3))
         status_txt.set_text(
-            f"活跃涟漪: {len(engine.ripples)}/8  |  200ms 保护窗剩余: {engine.guard_ms:3d}ms  |  "
+            f"活跃涟漪: {len(engine.ripples)}/8   |   200ms 保护窗剩余: {engine.guard_ms:3d}ms   |   "
             f"全局余光恢复: {'是' if engine.global_recovering else '否'}"
         )
         return sc3d, im2d, status_txt
 
     anim = FuncAnimation(fig, update, interval=20, blit=False, cache_frame_data=False)
     plt.show()
-
 
 if __name__ == "__main__":
     main()
