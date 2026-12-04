@@ -23,7 +23,7 @@
 /* -----------------------------------------------------------------------------
  * 2. 调试观测与硬件测试总开关 (开发期设 1 方便 Keil Watch/硬件测试，量产期置 0 释放 RAM)
  * ----------------------------------------------------------------------------- */
-#define APP_CFG_ENABLE_DEBUG_WATCH 0 /* 总开关：控制 g_fsr_debug / g_ble_debug / 蓝牙回显 / 灯带测试 */
+#define APP_CFG_ENABLE_DEBUG_WATCH 1 /* 总开关：控制 g_fsr_debug / g_ble_debug / 蓝牙回显 / 灯带测试 */
 #define APP_CFG_ENABLE_DEBUG_PRINT 0 /* 串口调试打印开关 (USART1 已分配给蓝牙，默认关闭) */
 
 #if APP_CFG_ENABLE_DEBUG_WATCH
