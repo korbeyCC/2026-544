@@ -23,11 +23,11 @@ extern "C" {
 /* =============================================================================
  * 1. 常量与传感器型号枚举
  * ============================================================================= */
-#define APP_FSR_CH_COUNT            BSP_FSR_CH_COUNT /* 10 路压感通道 */
-#define APP_FSR_NORM_MAX            1000u            /* 归一化满量程千分比 (1000 = 1.000) */
-#define APP_FSR_EVENT_QUEUE_SIZE    64u              /* 规格书 5.3 节本地压感事件环形缓存长度 */
+#define APP_FSR_CH_COUNT              BSP_FSR_CH_COUNT /* 10 路压感通道 */
+#define APP_FSR_NORM_MAX              1000u            /* 归一化满量程千分比 (1000 = 1.000) */
+#define APP_FSR_EVENT_QUEUE_SIZE      64u              /* 规格书 5.3 节本地压感事件环形缓存长度 */
 #define APP_FSR_DEFAULT_FORCE_MAX_G   2000u            /* 默认满格手按压力 2000g (2kg -> 1.000) */
-#define APP_FSR_DEFAULT_CURVE_K_RPC30 200u             /* 大圆片 RP-C30-ST 默认补偿倍率 (0.200x, 抑制指尖局部塌陷偏高) */
+#define APP_FSR_DEFAULT_CURVE_K_RPC30 150u             /* 大圆片 RP-C30-ST 默认补偿倍率 (0.200x, 抑制指尖局部塌陷偏高) */
 #define APP_FSR_DEFAULT_CURVE_K_RFC18 1000u            /* 小褐片 RF-C18.3-ST 默认补偿倍率 (1.000x) */
 #define APP_FSR_DEFAULT_DEADZONE      20u              /* 默认变化上报死区 (20 = 0.020) */
 
@@ -48,12 +48,12 @@ typedef enum {
  * @brief 单通道压感校准与映射配置结构 (兼容规格书 2.3 节 ZoneConfig 字段)
  */
 typedef struct {
-    uint8_t  sensor_type;  /* 传感器型号: 0=RP-C30-ST, 1=RF-C18.3-ST, 2=自定义线性 */
-    uint8_t  center_led;   /* 该光区中心灯珠逻辑编号 (0 ~ 149) */
-    uint16_t adc_min;      /* 静态零点 ADC (开机自动去皮，支持手动覆盖) */
-    uint16_t adc_max;      /* 线性模式满格参考 ADC (仅 LINEAR 模式直接使用) */
-    uint16_t force_max_g;  /* 归一化 1.000 对应的目标满格压力克数 (默认 2000g) */
-    uint16_t curve_k;      /* 灵敏度补偿倍率 (千分比, 默认 1000 = 1.000x) */
+    uint8_t sensor_type;  /* 传感器型号: 0=RP-C30-ST, 1=RF-C18.3-ST, 2=自定义线性 */
+    uint8_t center_led;   /* 该光区中心灯珠逻辑编号 (0 ~ 149) */
+    uint16_t adc_min;     /* 静态零点 ADC (开机自动去皮，支持手动覆盖) */
+    uint16_t adc_max;     /* 线性模式满格参考 ADC (仅 LINEAR 模式直接使用) */
+    uint16_t force_max_g; /* 归一化 1.000 对应的目标满格压力克数 (默认 2000g) */
+    uint16_t curve_k;     /* 灵敏度补偿倍率 (千分比, 默认 1000 = 1.000x) */
 } APP_FSR_ChConfig_t;
 
 /**
@@ -71,13 +71,14 @@ typedef struct {
  */
 typedef struct {
     uint32_t timestamp_ms;      /* 开机毫秒时间戳 */
-    uint8_t  zone_id;           /* 通道 / 光区编号 (0 ~ 9) */
-    uint8_t  center_led;        /* 对应中心灯珠逻辑编号 (0 ~ 149) */
+    uint8_t zone_id;            /* 通道 / 光区编号 (0 ~ 9) */
+    uint8_t center_led;         /* 对应中心灯珠逻辑编号 (0 ~ 149) */
     uint16_t pressure_permille; /* 归一化压感值 (0 ~ 1000) */
 } APP_FSR_Event_t;
 
+#if APP_CFG_ENABLE_DEBUG_WATCH
 /**
- * @brief Keil Debug Watch 窗口实时观测结构体
+ * @brief Keil Debug Watch 窗口实时观测结构体 (受 APP_CFG_ENABLE_DEBUG_WATCH 控制)
  */
 typedef struct {
     uint16_t adc_raw[APP_FSR_CH_COUNT];       /* 10 路实时原始 ADC (0 ~ 4095) */
@@ -86,21 +87,24 @@ typedef struct {
     uint32_t res_ohm[APP_FSR_CH_COUNT];       /* 10 路反算传感器电阻 (Ω, 开路为 999999) */
     uint16_t force_g[APP_FSR_CH_COUNT];       /* 10 路换算真实净压力克数 (g) */
     uint16_t norm_permille[APP_FSR_CH_COUNT]; /* 10 路归一化千分比 (0 ~ 1000) */
-    float    norm_f[APP_FSR_CH_COUNT];        /* 10 路浮点归一化值 (0.000 ~ 1.000) */
-    uint8_t  max_ch;                          /* 当前最大压力通道号 (0 ~ 9) */
-    uint8_t  in1_pin_of_max;                  /* 最大压力通道对应的 IN1 物理针脚号 (2 ~ 11) */
+    float norm_f[APP_FSR_CH_COUNT];           /* 10 路浮点归一化值 (0.000 ~ 1.000) */
+    uint8_t max_ch;                           /* 当前最大压力通道号 (0 ~ 9) */
+    uint8_t in1_pin_of_max;                   /* 最大压力通道对应的 IN1 物理针脚号 (2 ~ 11) */
     uint16_t max_force_g;                     /* 当前 10 路中最大压力克数 (g) */
     uint16_t max_norm_permille;               /* 当前 10 路中最大归一化值 (0 ~ 1000) */
     uint32_t scan_frame_cnt;                  /* 100ms 压感帧刷新计数 (确认任务存活) */
 } APP_FSR_DebugView_t;
+#endif
 
 /* =============================================================================
- * 3. Keil Watch 实时观测与在线调参全局变量
+ * 3. 全局配置与调试观测变量
  * ============================================================================= */
-extern APP_FSR_DebugView_t g_fsr_debug;                  /* Keil Watch 实时观测看板 */
-extern APP_FSR_ChConfig_t  g_fsr_cfg[APP_FSR_CH_COUNT];  /* 10 路可在线微调配置表 */
-extern volatile uint16_t   g_fsr_mux_ron_ohm;            /* XL14051 模拟开关内阻补偿 (Ω) */
-extern volatile uint8_t    g_fsr_tare_cmd;               /* 写 1 触发一键静态归零 */
+#if APP_CFG_ENABLE_DEBUG_WATCH
+extern APP_FSR_DebugView_t g_fsr_debug; /* Keil Watch 实时观测看板 */
+#endif
+extern APP_FSR_ChConfig_t g_fsr_cfg[APP_FSR_CH_COUNT]; /* 10 路可在线微调配置表 */
+extern volatile uint16_t g_fsr_mux_ron_ohm;            /* XL14051 模拟开关内阻补偿 (Ω) */
+extern volatile uint8_t g_fsr_tare_cmd;                /* 写 1 触发一键静态归零 */
 
 /* =============================================================================
  * 4. 导出函数接口

@@ -13,6 +13,7 @@
 #include "bsp_FLASH.h"
 #include "mid_FLASH.h"
 #include "bsp_ws2812.h"
+#include "crc16.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include <stddef.h>
@@ -46,40 +47,17 @@ static uint16_t          s_saved_pvd_aux   = 0u;
 static uint16_t          s_cnt_next_slot   = 0u;
 #endif
 
-/**
- * @brief  通用 Modbus CRC16 校验计算 (多项式 0xA001, 初值 0xFFFF)
- * @param  p  : 待校验字节指针
- * @param  len: 字节长度
- * @retval 16 位 CRC 校验码
- */
-static uint16_t AppData_CalcBufCrc16(const uint8_t *p, uint16_t len)
-{
-    uint16_t crc = 0xFFFFu;
-
-    for (uint16_t pos = 0u; pos < len; pos++) {
-        crc ^= (uint16_t)p[pos];
-        for (uint8_t i = 0u; i < 8u; i++) {
-            if ((crc & 0x0001u) != 0u) {
-                crc = (uint16_t)((crc >> 1) ^ 0xA001u);
-            } else {
-                crc >>= 1;
-            }
-        }
-    }
-    return crc;
-}
-
 static uint16_t AppData_CalcCrc16(const APP_DATA_HandleTypeDef *cfg)
 {
-    return AppData_CalcBufCrc16((const uint8_t *)cfg,
-                                (uint16_t)offsetof(APP_DATA_HandleTypeDef, crc16));
+    return CRC16_Modbus((const uint8_t *)cfg,
+                        (uint16_t)offsetof(APP_DATA_HandleTypeDef, crc16));
 }
 
 #if APP_CFG_ENABLE_PVD_COUNT_LOG
 static uint16_t AppData_CalcSlotCrc16(const APP_CountLogSlot_t *slot)
 {
-    return AppData_CalcBufCrc16((const uint8_t *)slot,
-                                (uint16_t)offsetof(APP_CountLogSlot_t, crc16));
+    return CRC16_Modbus((const uint8_t *)slot,
+                        (uint16_t)offsetof(APP_CountLogSlot_t, crc16));
 }
 
 static bool AppData_IsSlotErased(const APP_CountLogSlot_t *slot)

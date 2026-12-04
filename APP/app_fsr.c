@@ -80,13 +80,16 @@ static const Fsr_CurvePoint_t s_rfc18_lut[] = {
 /* =============================================================================
  * 2. 对外可观测全局变量与内部状态
  * ============================================================================= */
+#if APP_CFG_ENABLE_DEBUG_WATCH
 APP_FSR_DebugView_t g_fsr_debug;
+#endif
 APP_FSR_ChConfig_t  g_fsr_cfg[APP_FSR_CH_COUNT];
 volatile uint16_t   g_fsr_mux_ron_ohm = 0u; /* XL14051 模拟开关内阻补偿 (Ω，实测后可在线调整) */
 volatile uint8_t    g_fsr_tare_cmd    = 0u; /* Watch 窗口写 1 立即重新一键归零 */
 
-/* 供任务间安全拷贝的最新快照 */
+/* 供任务间安全拷贝的最新快照与帧序号 */
 static APP_FSR_Snapshot_t s_snapshot;
+static uint32_t           s_scan_frame_cnt = 0u;
 
 /* 本地 64 条事件环形队列 */
 static APP_FSR_Event_t s_evt_ring[APP_FSR_EVENT_QUEUE_SIZE];
@@ -214,9 +217,11 @@ static void Fsr_PushEvent(uint8_t zone_id, uint16_t pressure_permille, uint8_t c
  */
 static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
 {
+#if APP_CFG_ENABLE_DEBUG_WATCH
     uint8_t  max_ch     = 0u;
     uint16_t max_force  = 0u;
     uint16_t max_norm   = 0u;
+#endif
 
     uint16_t local_force[APP_FSR_CH_COUNT];
     uint16_t local_norm[APP_FSR_CH_COUNT];
@@ -224,7 +229,6 @@ static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
     for (uint8_t ch = 0u; ch < APP_FSR_CH_COUNT; ch++) {
         const APP_FSR_ChConfig_t *cfg = &g_fsr_cfg[ch];
         uint16_t adc = avg_adc[ch];
-        uint16_t mv  = (uint16_t)(((uint32_t)adc * BSP_FSR_VREF_MV) / BSP_FSR_ADC_MAX_RAW);
         uint32_t res = FSR_RES_OPEN_OHM;
         uint16_t f_g = 0u;
         uint16_t n_p = 0u;
@@ -261,7 +265,9 @@ static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
         local_force[ch] = f_g;
         local_norm[ch]  = n_p;
 
+#if APP_CFG_ENABLE_DEBUG_WATCH
         /* 2. 更新 Keil Debug 观测结构 */
+        uint16_t mv = (uint16_t)(((uint32_t)adc * BSP_FSR_VREF_MV) / BSP_FSR_ADC_MAX_RAW);
         g_fsr_debug.adc_raw[ch]       = adc;
         g_fsr_debug.adc_zero[ch]      = cfg->adc_min;
         g_fsr_debug.voltage_mv[ch]    = mv;
@@ -275,6 +281,7 @@ static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
             max_force = f_g;
             max_ch    = ch;
         }
+#endif
 
         /* 3. 判定压感变化死区与 0<->非0 边沿，写入本地 64 条事件缓存 */
         uint16_t prev = s_last_reported[ch];
@@ -286,18 +293,22 @@ static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
         }
     }
 
+    s_scan_frame_cnt++;
+
+#if APP_CFG_ENABLE_DEBUG_WATCH
     g_fsr_debug.max_ch            = max_ch;
     g_fsr_debug.in1_pin_of_max    = BSP_FSR_GetIn1Pin(max_ch);
     g_fsr_debug.max_force_g       = max_force;
     g_fsr_debug.max_norm_permille = max_norm;
-    g_fsr_debug.scan_frame_cnt++;
+    g_fsr_debug.scan_frame_cnt    = s_scan_frame_cnt;
+#endif
 
     /* 4. 原子更新线程安全只读快照 */
     taskENTER_CRITICAL();
     memcpy(s_snapshot.adc_raw,       avg_adc,     sizeof(s_snapshot.adc_raw));
     memcpy(s_snapshot.force_g,       local_force, sizeof(s_snapshot.force_g));
     memcpy(s_snapshot.norm_permille, local_norm,  sizeof(s_snapshot.norm_permille));
-    s_snapshot.frame_cnt = g_fsr_debug.scan_frame_cnt;
+    s_snapshot.frame_cnt = s_scan_frame_cnt;
     taskEXIT_CRITICAL();
 }
 
@@ -312,10 +323,13 @@ static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
  */
 void APP_FSR_Init(void)
 {
+#if APP_CFG_ENABLE_DEBUG_WATCH
     memset(&g_fsr_debug,    0, sizeof(g_fsr_debug));
+#endif
     memset(&s_snapshot,     0, sizeof(s_snapshot));
     memset(s_evt_ring,      0, sizeof(s_evt_ring));
     memset(s_last_reported, 0, sizeof(s_last_reported));
+    s_scan_frame_cnt = 0u;
 
     /* 初始化 10 路默认配置：ch 0~6 默认大圆片 RP-C30-ST，ch 7~9 默认短尾褐片 RF-C18.3-ST */
     for (uint8_t ch = 0u; ch < APP_FSR_CH_COUNT; ch++) {
@@ -517,8 +531,10 @@ static void APP_FSR_Task(void *pvParameters)
                 tare_sweeps++;
                 if (tare_sweeps >= FSR_TARE_SWEEPS) {
                     for (uint8_t i = 0u; i < APP_FSR_CH_COUNT; i++) {
-                        g_fsr_cfg[i].adc_min    = (uint16_t)(tare_sum[i] / FSR_TARE_SWEEPS);
+                        g_fsr_cfg[i].adc_min = (uint16_t)(tare_sum[i] / FSR_TARE_SWEEPS);
+#if APP_CFG_ENABLE_DEBUG_WATCH
                         g_fsr_debug.adc_zero[i] = g_fsr_cfg[i].adc_min;
+#endif
                     }
                     tare_active    = false;
                     g_fsr_tare_cmd = 0u;

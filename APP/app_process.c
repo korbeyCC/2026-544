@@ -1,9 +1,8 @@
 /**
  * @file    app_process.c
- * @brief   2026-544 主业务控制与灯光调度任务实现 (阶段 2.1 灯带驱动已验证基座)
- * @note    2026-12-02 硬件实测发现：客户寄来的当前测试灯带横向各列 DIN 为并联、
- *          仅单列纵向 10 颗灯珠串联；后续需与客户确认正式球体灯带是否为 150 颗全串联，
- *          或按实际灯珠拓扑调整灯带选型与驱动参数。
+ * @brief   2026-544 主业务控制与灯光调度任务实现
+ * @note    灯带硬件测试开关已统一收口至 app_cfg.h 的 APP_CFG_TEST_LED_MODE
+ *          (受 APP_CFG_ENABLE_DEBUG_WATCH 总开关约束，发布态自动屏蔽测试逻辑)。
  */
 
 #include "app_process.h"
@@ -12,27 +11,23 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
+/* 主业务任务声明 */
+static void APP_Process_Task(void *pvParameters);
+
 /* =============================================================================
- * 1. 阶段 2.1 灯带验证测试开关与参数
- *    0: 默认空闲待机（上电开启灯带供电并清零全黑，等待接入后续压感/交互逻辑）
- *    1: 流水灯顺序观测模式（按物理索引推进，可通过 APP_CHASE_LED_COUNT 设 10 或 150）
- *    2: 仅点亮第 0 颗灯珠（示波器抓取 0/1 码元波形测试）
+ * 1. 硬件联调期灯带测试逻辑 (统一受 APP_CFG_TEST_LED_MODE 隔离)
  * ============================================================================= */
-#define APP_TEST_LED_MODE     0u
-#define APP_CHASE_LED_COUNT   10u /* 实测当前并联灯带单列仅 10 颗串联，全串时改为 BSP_WS2812_LED_COUNT */
+#if (APP_CFG_TEST_LED_MODE == 1u)
+#define APP_CHASE_LED_COUNT   10u /* 实测当前测试样带单列 10 颗串联，全串时改 BSP_WS2812_LED_COUNT */
 #define APP_CHASE_STEP_TICKS  5u  /* 5 × 20ms = 100ms 走 1 颗灯珠 */
-#define APP_CHASE_PAUSE_STEPS 3u  /* 每圈结束后停顿 3 步 = 300ms 全灭标识起点 */
+#define APP_CHASE_PAUSE_STEPS 3u  /* 每圈结束后停顿 300ms 全灭标识起点 */
 #define APP_CHASE_HEAD_BRI    48u /* 主点安全低亮度 */
 #define APP_CHASE_TAIL1_BRI   16u /* 第 1 节拖尾亮度 */
 #define APP_CHASE_TAIL2_BRI   5u  /* 第 2 节拖尾亮度 */
 
-/* 主业务任务声明 */
-static void APP_Process_Task(void *pvParameters);
-
-#if (APP_TEST_LED_MODE == 1u)
 /**
  * @brief  按灯珠所属列序号 (每 10 颗一列) 计算红/绿/蓝循环测试色
- * @param  phys_idx: 物理灯珠编号 (0 ~ BSP_WS2812_LED_COUNT - 1)
+ * @param  phys_idx: 物理灯珠编号
  * @param  bri     : 基准亮度 (0 ~ 255)
  * @param  is_head : true 表示为主点，在每列首颗 (idx % 10 == 0) 附加微白标记
  * @param  r       : 输出红色通道指针
@@ -87,7 +82,11 @@ static void App_ChaseRenderFrame(uint16_t step_idx)
 
     (void)BSP_WS2812_Refresh();
 }
-#endif
+#endif /* APP_CFG_TEST_LED_MODE == 1u */
+
+/* =============================================================================
+ * 2. 主业务初始化与 50Hz 调度任务
+ * ============================================================================= */
 
 /**
  * @brief  初始化主业务控制模块并创建 50Hz 核心调度任务
@@ -112,11 +111,11 @@ void APP_Process_Init(void)
 static void APP_Process_Task(void *pvParameters)
 {
     (void)pvParameters;
-    TickType_t last_wake = xTaskGetTickCount();
-    bool led_powered     = false;
-#if (APP_TEST_LED_MODE == 1u)
-    uint16_t chase_step = 0u;
-    uint8_t tick_div    = 0u;
+    TickType_t last_wake   = xTaskGetTickCount();
+    bool       led_powered = false;
+#if (APP_CFG_TEST_LED_MODE == 1u)
+    uint16_t   chase_step  = 0u;
+    uint8_t    tick_div    = 0u;
 #endif
 
     for (;;) {
@@ -125,13 +124,13 @@ static void APP_Process_Task(void *pvParameters)
                 /* 系统就绪后按防倒灌时序开启灯带电源与数据输出 */
                 BSP_WS2812_PowerOn();
                 led_powered = true;
-#if (APP_TEST_LED_MODE == 1u)
+#if (APP_CFG_TEST_LED_MODE == 1u)
                 tick_div   = 0u;
                 chase_step = 0u;
                 App_ChaseRenderFrame(chase_step);
 #endif
             } else {
-#if (APP_TEST_LED_MODE == 1u)
+#if (APP_CFG_TEST_LED_MODE == 1u)
                 tick_div++;
                 if (tick_div >= APP_CHASE_STEP_TICKS) {
                     tick_div = 0u;
@@ -141,12 +140,12 @@ static void APP_Process_Task(void *pvParameters)
                     }
                     App_ChaseRenderFrame(chase_step);
                 }
-#elif (APP_TEST_LED_MODE == 2u)
+#elif (APP_CFG_TEST_LED_MODE == 2u)
                 BSP_WS2812_ClearAll();
                 BSP_WS2812_SetPixel(0u, 0x2Au, 0x55u, 0x18u);
                 (void)BSP_WS2812_Refresh();
 #else
-                /* 默认基座：等待后续阶段接入核心灯光渲染引擎 */
+                /* 正常业务态：阶段 3 在此处每 20ms 推进核心球面灯光引擎 */
 #endif
             }
         }

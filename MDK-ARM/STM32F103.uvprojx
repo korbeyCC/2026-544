@@ -277,7 +277,7 @@
               <OCR_RVCT4>
                 <Type>1</Type>
                 <StartAddress>0x8000000</StartAddress>
-                <Size>0x10000</Size>
+                <Size>0xf800</Size>
               </OCR_RVCT4>
               <OCR_RVCT5>
                 <Type>1</Type>
@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../APP;../BSP;../Plugins/storage_manager</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../APP;../BSP;../Utils;../Plugins/storage_manager;../Plugins/ws2812_dma;../Plugins/ble_hf500</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -1931,24 +1931,24 @@
               <FilePath>../BSP/bsp_GPIO.c</FilePath>
             </File>
             <File>
-              <FileName>bsp_ws2812.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../BSP/bsp_ws2812.c</FilePath>
-            </File>
-            <File>
               <FileName>bsp_fsr_adc.c</FileName>
               <FileType>1</FileType>
               <FilePath>../BSP/bsp_fsr_adc.c</FilePath>
             </File>
-            <File>
-              <FileName>bsp_ble_uart.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../BSP/bsp_ble_uart.c</FilePath>
-            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Utils</GroupName>
+          <Files>
             <File>
               <FileName>ring_buffer.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../BSP/ring_buffer.c</FilePath>
+              <FilePath>../Utils/ring_buffer.c</FilePath>
+            </File>
+            <File>
+              <FileName>crc16.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Utils/crc16.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -1969,6 +1969,26 @@
               <FileName>app_Data.c</FileName>
               <FileType>1</FileType>
               <FilePath>../Plugins/storage_manager/app_Data.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PLUG_WS2812</GroupName>
+          <Files>
+            <File>
+              <FileName>bsp_ws2812.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/ws2812_dma/bsp_ws2812.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PLUG_BLE_HF500</GroupName>
+          <Files>
+            <File>
+              <FileName>bsp_ble_uart.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Plugins/ble_hf500/bsp_ble_uart.c</FilePath>
             </File>
           </Files>
         </Group>

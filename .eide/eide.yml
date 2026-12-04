@@ -81,16 +81,26 @@ virtualFolder:
       files:
         - path: BSP/bsp_main.c
         - path: BSP/bsp_GPIO.c
-        - path: BSP/bsp_ws2812.c
         - path: BSP/bsp_fsr_adc.c
-        - path: BSP/bsp_ble_uart.c
-        - path: BSP/ring_buffer.c
+      folders: []
+    - name: Utils
+      files:
+        - path: Utils/ring_buffer.c
+        - path: Utils/crc16.c
       folders: []
     - name: PLUG_Storage
       files:
         - path: Plugins/storage_manager/bsp_FLASH.c
         - path: Plugins/storage_manager/mid_FLASH.c
         - path: Plugins/storage_manager/app_Data.c
+      folders: []
+    - name: PLUG_WS2812
+      files:
+        - path: Plugins/ws2812_dma/bsp_ws2812.c
+      folders: []
+    - name: PLUG_BLE_HF500
+      files:
+        - path: Plugins/ble_hf500/bsp_ble_uart.c
       folders: []
     - name: ::CMSIS
       files: []
@@ -116,7 +126,10 @@ targets:
         - Drivers/CMSIS/Include
         - APP
         - BSP
+        - Utils
         - Plugins/storage_manager
+        - Plugins/ws2812_dma
+        - Plugins/ble_hf500
         - .cmsis/include
         - MDK-ARM/RTE/_STM32F103
       libList: []
@@ -216,7 +229,7 @@ targets:
               isChecked: true
               isStartup: true
               mem:
-                size: "0x10000"
+                size: "0xF800"
                 startAddr: "0x8000000"
               tag: IROM
             - id: 2
