@@ -11,6 +11,7 @@
 
 #include "app_fsr.h"
 #include "app_main.h"
+#include "app_sphere_lut.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include <string.h>
@@ -334,7 +335,7 @@ void APP_FSR_Init(void)
     /* 初始化 10 路默认配置：ch 0~6 默认大圆片 RP-C30-ST，ch 7~9 默认短尾褐片 RF-C18.3-ST */
     for (uint8_t ch = 0u; ch < APP_FSR_CH_COUNT; ch++) {
         g_fsr_cfg[ch].sensor_type = (ch < 7u) ? (uint8_t)APP_FSR_TYPE_RPC30 : (uint8_t)APP_FSR_TYPE_RFC18;
-        g_fsr_cfg[ch].center_led  = (uint8_t)(ch * 15u + 5u); /* 占位中心灯珠，阶段 3 正式填表 */
+        g_fsr_cfg[ch].center_led  = g_zone_center_led[ch]; /* 与 gen_sphere_lut.py 球面几何模型自动对齐 */
         g_fsr_cfg[ch].adc_min     = 0u;
         g_fsr_cfg[ch].adc_max     = (ch < 7u) ? 3000u : 3785u;
         g_fsr_cfg[ch].force_max_g = APP_FSR_DEFAULT_FORCE_MAX_G;

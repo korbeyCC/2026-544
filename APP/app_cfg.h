@@ -27,7 +27,7 @@
 #define APP_CFG_ENABLE_DEBUG_PRINT 0 /* 串口调试打印开关 (USART1 已分配给蓝牙，默认关闭) */
 
 #if APP_CFG_ENABLE_DEBUG_WATCH
-#define APP_CFG_TEST_LED_MODE 1 /* 灯带测试模式: 0=正常空闲/正式业务, 1=流水灯, 2=单灯波形 */
+#define APP_CFG_TEST_LED_MODE 0u /* 灯带测试模式: 0=正常球面引擎业务, 1=流水灯, 2=单灯波形 */
 #else
 #define APP_CFG_TEST_LED_MODE 0u /* 发布态强制关闭硬件测试模式 */
 #endif

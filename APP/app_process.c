@@ -7,6 +7,7 @@
 
 #include "app_process.h"
 #include "app_main.h"
+#include "app_light_engine.h"
 #include "bsp_ws2812.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -95,6 +96,9 @@ static void App_ChaseRenderFrame(uint16_t step_idx)
  */
 void APP_Process_Init(void)
 {
+    /* 初始化 50Hz 四层球面灯光渲染引擎 */
+    APP_LightEngine_Init();
+
     xTaskCreate(APP_Process_Task,
                 "APP_Process",
                 APP_CFG_STACK_PROCESS,
@@ -145,7 +149,8 @@ static void APP_Process_Task(void *pvParameters)
                 BSP_WS2812_SetPixel(0u, 0x2Au, 0x55u, 0x18u);
                 (void)BSP_WS2812_Refresh();
 #else
-                /* 正常业务态：阶段 3 在此处每 20ms 推进核心球面灯光引擎 */
+                /* 正常业务态：每 20ms (50Hz) 推进四层球面灯光引擎并异步刷屏 */
+                APP_LightEngine_Tick20ms();
 #endif
             }
         }
