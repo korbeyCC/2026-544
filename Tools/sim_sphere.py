@@ -47,8 +47,8 @@ AFTERGLOW_BASE_MS     = 2000    # 余光基础时长 (ms)
 AFTERGLOW_EXTRA_MS    = 3000    # 余光额外时长 (ms)，t = 2 + 3 * deep (2~5秒)
 
 # ---------- 4. 第 2 层：10 光区局部泛白（需求 4.b.viii） ----------
-ZONE_WHITEN_COEFF     = 0.80    # v' = v + (ZONE_WHITE_TARGET - v) * p * 0.8
-ZONE_WHITE_TARGET     = 220.0   # 255=严格全白；220 便于强压泛白上继续看清纯白涟漪
+ZONE_WHITEN_COEFF     = 3.0    # v' = v + (ZONE_WHITE_TARGET - v) * p * 0.8
+ZONE_WHITE_TARGET     = 240.0   # 255=严格全白；220 便于强压泛白上继续看清纯白涟漪
 ZONE_FOLLOW_ALPHA_Q8  = 64      # 局部泛白一阶阻尼追随系数 (Q8: 64/256 = 25%/帧)
 
 # ---------- 5. 第 3 层：球面涟漪动力学（手感调参区） ----------
