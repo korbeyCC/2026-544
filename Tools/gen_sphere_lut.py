@@ -19,7 +19,17 @@ ZONE_COORDS_DEG = [
 ]
 NUM_ZONES = len(ZONE_COORDS_DEG)
 
-# 软 Voronoi 边界过渡半宽（角度越大，光区交界泛白过渡越柔顺）
+# ================= 权重表模式开关（放到文件顶部配置区） =================
+# "radial"  = 圆形径向压痕光斑（推荐：中心最亮，按球面半径均匀发散，无畸变）
+# "voronoi" = 原版切西瓜地盘划分（平顶块状）
+WEIGHT_MODE = "radial"
+
+# radial 模式参数：
+SPOT_CORE_DEG  = 8.0    # 中心满亮核心半径（0° = 纯点渐变最柔和；8°~12° = 模拟指腹面积）
+SPOT_OUTER_DEG = 52.0   # 泛白衰减归零的外缘半径（约覆盖相邻光区中线附近，调大则光斑更大）
+SPOT_GAMMA     = 1.2    # 衰减曲线软硬（1.0 = 标准余弦；>1 更聚焦中心；<1 更饱满柔和）
+
+# voronoi 模式参数：
 TRANSITION_HALF_WIDTH_DEG = 18.0
 
 
@@ -51,15 +61,23 @@ def build_model_and_luts():
     # 表 1: 归一化球面测地距离 LUT (0~255)
     dist_lut = np.clip(np.rint(angles_rad / np.pi * 255.0), 0, 255).astype(np.uint8)
 
-    # 表 2: 球面软 Voronoi 权重 LUT (0~255)
-    half_w = np.deg2rad(TRANSITION_HALF_WIDTH_DEG)
-    weight_float = np.zeros_like(angles_rad)
-    for z in range(NUM_ZONES):
-        d_self = angles_rad[z]
-        d_other = np.min(np.delete(angles_rad, z, axis=0), axis=0)
-        delta = d_self - d_other
-        u = np.clip((delta + half_w) / (2.0 * half_w), 0.0, 1.0)
-        weight_float[z] = 0.5 * (1.0 + np.cos(np.pi * u))
+    # 表 2: 光区泛白权重 LUT (0~255)
+    if WEIGHT_MODE == "radial":
+        core_rad  = np.deg2rad(SPOT_CORE_DEG)
+        outer_rad = np.deg2rad(SPOT_OUTER_DEG)
+        # 严格按球面测地距离径向平滑衰减：<= core 为 1.0，>= outer 为 0.0
+        u = np.clip((angles_rad - core_rad) / max(1e-6, outer_rad - core_rad), 0.0, 1.0)
+        weight_float = (0.5 * (1.0 + np.cos(np.pi * u))) ** SPOT_GAMMA
+    else:
+        half_w = np.deg2rad(TRANSITION_HALF_WIDTH_DEG)
+        weight_float = np.zeros_like(angles_rad)
+        for z in range(NUM_ZONES):
+            d_self = angles_rad[z]
+            d_other = np.min(np.delete(angles_rad, z, axis=0), axis=0)
+            delta = d_self - d_other
+            u = np.clip((delta + half_w) / (2.0 * half_w), 0.0, 1.0)
+            weight_float[z] = 0.5 * (1.0 + np.cos(np.pi * u))
+
     weight_lut = np.clip(np.rint(weight_float * 255.0), 0, 255).astype(np.uint8)
 
     return led_xyz, zone_xyz, dist_lut, weight_lut, center_leds

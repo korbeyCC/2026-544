@@ -39,7 +39,7 @@ STANDBY_PERIOD_MS     = 4000    # 默认白呼吸周期 (ms)
 STANDBY_BRI_MIN       = 0.15    # 待机最低亮度 (15%)
 STANDBY_BRI_MAX       = 0.55    # 待机最高亮度 (55%)
 
-BASE_FOLLOW_ALPHA_Q8  = 46      # 底色一阶阻尼追随系数 (Q8: 46/256 ≈ 18%/帧)
+BASE_FOLLOW_ALPHA_Q8  = 20      # 底色一阶阻尼追随系数 (Q8: 46/256 ≈ 18%/帧)
 BASE_BG_SCALE_MIN     = 0.60    # 轻压背景亮度系数 (给白波峰留对比余量)
 BASE_BG_SCALE_MAX     = 0.78    # 满压背景亮度系数
 
@@ -49,6 +49,7 @@ AFTERGLOW_EXTRA_MS    = 3000    # 余光额外时长 (ms)，t = 2 + 3 * deep (2~
 # ---------- 4. 第 2 层：10 光区局部泛白（需求 4.b.viii） ----------
 ZONE_WHITEN_COEFF     = 0.80    # v' = v + (ZONE_WHITE_TARGET - v) * p * 0.8
 ZONE_WHITE_TARGET     = 220.0   # 255=严格全白；220 便于强压泛白上继续看清纯白涟漪
+ZONE_FOLLOW_ALPHA_Q8  = 64      # 局部泛白一阶阻尼追随系数 (Q8: 64/256 = 25%/帧)
 
 # ---------- 5. 第 3 层：球面涟漪动力学（手感调参区） ----------
 RIPPLE_RADIUS_MIN     = 55.0    # 轻压最大扩散距离 (LUT 单位, 0~255)
@@ -152,6 +153,7 @@ class SphereLightEngine:
         self.selected_zone = 0
 
         # 第 1 层：全局底色 (Q8 定点)
+        self.global_state = "STANDBY"   # "STANDBY" / "ACTIVE" / "RECOVERING"
         self.curr_base_q8 = np.array([90, 90, 90], dtype=np.int32) * 256
         self.global_recovering = False
         self.recover_start_color = np.zeros(3, dtype=np.float32)
@@ -217,12 +219,26 @@ class SphereLightEngine:
         self.ripples.append(new_rip)
 
     def _step_fsr_100ms(self):
+        # 1. 仅在 100ms 压感节拍统一采样输入，确保与状态机严格同帧同步
+        for z in range(NUM_ZONES):
+            if self.key_held[z] or self.mouse_held[z] or self.mouse_locked[z] or self.press_latched[z]:
+                self.zone_pressure[z] = self.slider_pressure
+            else:
+                self.zone_pressure[z] = 0.0
+        self.press_latched[:] = False
+
+        curr_base = (self.curr_base_q8 / 256.0).astype(np.float32)
+
+        # 2. 更新 10 路光区三状态机
         any_active_now = False
         for z in range(NUM_ZONES):
             p = float(self.zone_pressure[z])
             if p > PRESS_ACTIVE_TH:
                 any_active_now = True
                 if self.zone_state[z] != "ACTIVE":
+                    if self.zone_state[z] == "IDLE":
+                        # 从空闲初次按下：从当前底色起步平滑泛白
+                        self.zone_color[z] = curr_base.copy()
                     self.zone_state[z] = "ACTIVE"
                     self.zone_deep[z] = p
                     self._spawn_ripple(z, p, p)
@@ -237,6 +253,7 @@ class SphereLightEngine:
             else:
                 if self.zone_state[z] == "ACTIVE":
                     self.zone_state[z] = "RECOVERING"
+                    # 此时 zone_color[z] 仍是完整的泛白色，不会被提前清零
                     self.zone_release_color[z] = self.zone_color[z].copy()
                     self.zone_elapsed_ms[z] = 0
                     self.zone_total_ms[z] = int(
@@ -244,18 +261,20 @@ class SphereLightEngine:
                     )
                     self.zone_deep[z] = 0.0
 
+        # 3. 更新全局三状态机
         if any_active_now:
+            self.global_state = "ACTIVE"
             self.global_recovering = False
-        elif self._was_any_active:
+        elif self.global_state == "ACTIVE":
+            self.global_state = "RECOVERING"
             self.global_recovering = True
-            self.recover_start_color = (self.curr_base_q8 / 256.0).astype(np.float32)
+            # 此时 curr_base 仍是松手前真实的压感底色，未被待机分支提前拉偏
+            self.recover_start_color = curr_base.copy()
             self.recover_elapsed_ms = 0
             self.recover_total_ms = int(
                 AFTERGLOW_BASE_MS + (AFTERGLOW_EXTRA_MS / 1000.0) * self._session_deep_max
             )
             self._session_deep_max = 0.0
-        self._was_any_active = any_active_now
-        self.press_latched[:] = False
 
     def step_20ms(self) -> np.ndarray:
         self.tick_ms += RENDER_DT_MS
@@ -263,28 +282,24 @@ class SphereLightEngine:
         if self.guard_ms > 0:
             self.guard_ms = max(0, self.guard_ms - RENDER_DT_MS)
 
-        for z in range(NUM_ZONES):
-            if self.key_held[z] or self.mouse_held[z] or self.mouse_locked[z] or self.press_latched[z]:
-                self.zone_pressure[z] = self.slider_pressure
-            else:
-                self.zone_pressure[z] = 0.0
-
+        # 每 5 帧 (100ms) 跑一次压感采样 + 状态机推进
         if self.frame_idx % FSR_STEP_DIV == 0:
             self._step_fsr_100ms()
 
-        # ---------- 第 1 层：全局底色 ----------
+        # ---------- 第 1 层：全局底色（严格按 global_state 执行） ----------
         standby_rgb = self._standby_color()
-        max_p = float(np.max(self.zone_pressure))
-        if max_p > PRESS_ACTIVE_TH:
+        if self.global_state == "ACTIVE":
+            max_p = float(np.max(self.zone_pressure))
             target_q8 = (pressure_to_base_color(max_p) * 256.0).astype(np.int32)
             self.curr_base_q8 += ((target_q8 - self.curr_base_q8) * BASE_FOLLOW_ALPHA_Q8) >> 8
             curr_base = (self.curr_base_q8 / 256.0).astype(np.float32)
-        elif self.global_recovering:
+        elif self.global_state == "RECOVERING":
             self.recover_elapsed_ms += RENDER_DT_MS
             prog = min(1.0, self.recover_elapsed_ms / max(1, self.recover_total_ms))
             curr_base = self.recover_start_color * (1.0 - prog) + standby_rgb * prog
             self.curr_base_q8 = (curr_base * 256.0).astype(np.int32)
             if prog >= 1.0:
+                self.global_state = "STANDBY"
                 self.global_recovering = False
         else:
             target_q8 = (standby_rgb * 256.0).astype(np.int32)
@@ -294,12 +309,14 @@ class SphereLightEngine:
         canvas = np.tile(curr_base, (NUM_LEDS, 1))
 
         # ---------- 第 2 层：10 光区局部泛白与独立余光 ----------
+        zone_alpha = ZONE_FOLLOW_ALPHA_Q8 / 256.0
         for z in range(NUM_ZONES):
             if self.zone_state[z] == "IDLE":
                 continue
             if self.zone_state[z] == "ACTIVE":
                 p_norm = float(np.clip(self.zone_pressure[z] / 1000.0, 0.0, 1.0))
-                self.zone_color[z] = curr_base + (ZONE_WHITE_TARGET - curr_base) * (p_norm * ZONE_WHITEN_COEFF)
+                target_z = curr_base + (ZONE_WHITE_TARGET - curr_base) * (p_norm * ZONE_WHITEN_COEFF)
+                self.zone_color[z] += (target_z - self.zone_color[z]) * zone_alpha
             elif self.zone_state[z] == "RECOVERING":
                 self.zone_elapsed_ms[z] += RENDER_DT_MS
                 prog = min(1.0, self.zone_elapsed_ms[z] / max(1, self.zone_total_ms[z]))
