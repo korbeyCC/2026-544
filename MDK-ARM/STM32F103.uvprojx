@@ -1906,6 +1906,26 @@
               <FilePath>../APP/app_fsr.c</FilePath>
             </File>
             <File>
+              <FileName>app_sphere_lut.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_sphere_lut.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_sphere_cfg.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_sphere_cfg.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_color_fx.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_color_fx.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_light_engine.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_light_engine.c</FilePath>
+            </File>
+            <File>
               <FileName>app_ble_proto.c</FileName>
               <FileType>1</FileType>
               <FilePath>../APP/app_ble_proto.c</FilePath>

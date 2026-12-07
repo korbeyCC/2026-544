@@ -74,6 +74,10 @@ virtualFolder:
       files:
         - path: APP/app_main.c
         - path: APP/app_fsr.c
+        - path: APP/app_sphere_lut.c
+        - path: APP/app_sphere_cfg.c
+        - path: APP/app_color_fx.c
+        - path: APP/app_light_engine.c
         - path: APP/app_ble_proto.c
         - path: APP/app_process.c
       folders: []
