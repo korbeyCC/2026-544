@@ -94,6 +94,21 @@ static uint8_t ClampU8(int32_t v)
 }
 
 /**
+ * @brief  按所在行绝对亮度硬上限缩放单通道输出，非零输入保底为 1（防止底部低上限灯珠提前熄灭）
+ * @param  val: 缩放前单通道色值 (0 ~ 255)
+ * @param  cap: 该行绝对亮度上限系数 (0 ~ 255)
+ * @retval 缩放后的单通道输出值 (0 ~ 255)
+ */
+static uint8_t ScaleByRowCap(uint8_t val, uint8_t cap)
+{
+    if (val == 0u || cap == 0u) {
+        return 0u;
+    }
+    uint8_t scaled = (uint8_t)(((uint16_t)val * cap + 127u) / 255u);
+    return (scaled == 0u) ? 1u : scaled;
+}
+
+/**
  * @brief  将 Q8 定点 RGB 转换为 8-bit RGB (四舍五入并安全钳位)
  * @param  q8 : Q8 定点色指针
  * @param  out: 输出 8-bit RGB 指针
@@ -575,9 +590,9 @@ void APP_LightEngine_Tick20ms(void)
 
         if (g_light_tuning.enable_row_cap != 0u) {
             uint8_t cap = g_row_bri_limit[logic_idx % SPHERE_ROWS];
-            out_r = (uint8_t)(((uint16_t)out_r * cap + 127u) / 255u);
-            out_g = (uint8_t)(((uint16_t)out_g * cap + 127u) / 255u);
-            out_b = (uint8_t)(((uint16_t)out_b * cap + 127u) / 255u);
+            out_r = ScaleByRowCap(out_r, cap);
+            out_g = ScaleByRowCap(out_g, cap);
+            out_b = ScaleByRowCap(out_b, cap);
         }
 
         BSP_WS2812_SetPixel(phys_idx, out_r, out_g, out_b);
