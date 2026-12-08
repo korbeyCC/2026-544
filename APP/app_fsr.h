@@ -35,8 +35,8 @@ extern "C" {
  * @brief 压感传感器物理型号枚举
  */
 typedef enum {
-    APP_FSR_TYPE_RPC30  = 0u, /* RP-C30-ST   (Ø30mm 大圆片, 20g ~ 20kg, 规格书电导曲线) */
-    APP_FSR_TYPE_RFC18  = 1u  /* RF-C18.3-ST (Ø18.3mm 褐色短尾, 20g ~ 6kg+, R=153.1*F^-0.69) */
+    APP_FSR_TYPE_RPC30 = 0u, /* RP-C30-ST   (Ø30mm 大圆片, 20g ~ 20kg, 规格书电导曲线) */
+    APP_FSR_TYPE_RFC18 = 1u  /* RF-C18.3-ST (Ø18.3mm 褐色短尾, 20g ~ 6kg+, R=153.1*F^-0.69) */
 } APP_FSR_SensorType_t;
 
 /* =============================================================================
@@ -47,8 +47,8 @@ typedef enum {
  * @brief 单通道压感校准配置结构 (8 字节对齐，仅保留双型号克数反算所需参数)
  */
 typedef struct {
-    uint8_t  sensor_type; /* 传感器型号: 0=RP-C30-ST, 1=RF-C18.3-ST */
-    uint8_t  reserved;    /* 对齐保留字节 */
+    uint8_t sensor_type;  /* 传感器型号: 0=RP-C30-ST, 1=RF-C18.3-ST */
+    uint8_t reserved;     /* 对齐保留字节 */
     uint16_t adc_min;     /* 静态零点 ADC (开机自动去皮，支持手动覆盖) */
     uint16_t force_max_g; /* 归一化 1.000 对应的目标满格压力克数 (默认 2000g) */
     uint16_t curve_k;     /* 灵敏度补偿倍率 (千分比, 默认 1000 = 1.000x) */
@@ -69,8 +69,8 @@ typedef struct {
  */
 typedef struct {
     uint32_t timestamp_ms;      /* 开机毫秒时间戳 */
-    uint8_t  zone_id;           /* 压感 / 光区编号 (0 ~ 9) */
-    uint8_t  theta_deg;         /* 球面极角 (0 ~ 180°, 0=球顶, 90=赤道, 180=球底) */
+    uint8_t zone_id;            /* 压感 / 光区编号 (0 ~ 9) */
+    uint8_t theta_deg;          /* 球面极角 (0 ~ 180°, 0=球顶, 90=赤道, 180=球底) */
     uint16_t phi_deg;           /* 球面经度 (0 ~ 359°) */
     uint16_t pressure_permille; /* 归一化压感值 (0 ~ 1000) */
 } APP_FSR_Event_t;
@@ -138,13 +138,28 @@ void APP_FSR_GetSnapshot(APP_FSR_Snapshot_t *out);
 void APP_FSR_SetReportDeadzone(uint16_t deadzone_permille);
 
 /**
- * @brief  从本地 64 条环形缓存中批量读取压感变化事件
+ * @brief  开关压感变化事件采集 (对应协议 0x20: false=关闭上报与缓存, true=推送+缓存同时开启)
+ * @param  enable: true-开启采集写入缓存; false-暂停写入缓存
+ * @retval 无
+ */
+void APP_FSR_SetEventEnable(bool enable);
+
+/**
+ * @brief  从本地 64 条环形缓存中批量读取压感变化事件 (供 0x22 拉取接口使用)
  * @param  out_buf   : 输出事件数组指针
  * @param  max_cnt   : 本次最多读取条数 (如蓝牙单帧最多 11 条)
  * @param  clear_read: true-读取后从队列弹出; false-仅预览不清除
  * @retval 实际读取到的事件条数
  */
 uint8_t APP_FSR_EventReadBatch(APP_FSR_Event_t *out_buf, uint8_t max_cnt, bool clear_read);
+
+/**
+ * @brief  独立游标读取尚未主动推送的新压感事件 (供 0x21 推送使用，不影响 0x22 本地缓存)
+ * @param  out_buf: 输出事件数组指针
+ * @param  max_cnt: 本次最多读取条数 (如 11 条)
+ * @retval 实际读取到的待推送事件条数
+ */
+uint8_t APP_FSR_EventReadForPush(APP_FSR_Event_t *out_buf, uint8_t max_cnt);
 
 /**
  * @brief  获取本地压感事件缓存当前未读条数

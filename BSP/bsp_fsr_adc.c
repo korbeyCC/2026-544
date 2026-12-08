@@ -18,16 +18,16 @@ typedef struct {
 } Bsp_FsrMuxEntry_t;
 
 static const Bsp_FsrMuxEntry_t s_mux_table[BSP_FSR_CH_COUNT] = {
-    /* ch 0: IN1 Pin 2  -> 31_2 CH6 */ { 1u, 1u, 1u, 0u, 2u  },
-    /* ch 1: IN1 Pin 3  -> 31_2 CH4 */ { 1u, 1u, 0u, 0u, 3u  },
-    /* ch 2: IN1 Pin 4  -> 31_1 CH3 */ { 0u, 0u, 1u, 1u, 4u  },
-    /* ch 3: IN1 Pin 5  -> 31_1 CH0 */ { 0u, 0u, 0u, 0u, 5u  },
-    /* ch 4: IN1 Pin 6  -> 31_1 CH1 */ { 0u, 0u, 0u, 1u, 6u  },
-    /* ch 5: IN1 Pin 7  -> 31_1 CH2 */ { 0u, 0u, 1u, 0u, 7u  },
-    /* ch 6: IN1 Pin 8  -> 31_1 CH5 */ { 0u, 1u, 0u, 1u, 8u  },
-    /* ch 7: IN1 Pin 9  -> 31_1 CH7 */ { 0u, 1u, 1u, 1u, 9u  },
-    /* ch 8: IN1 Pin 10 -> 31_1 CH6 */ { 0u, 1u, 1u, 0u, 10u },
-    /* ch 9: IN1 Pin 11 -> 31_1 CH4 */ { 0u, 1u, 0u, 0u, 11u },
+    /* ch 0: IN1 Pin 2  -> 31_2 CH6 */ {1u, 1u, 1u, 0u, 2u},
+    /* ch 1: IN1 Pin 3  -> 31_2 CH4 */ {1u, 1u, 0u, 0u, 3u},
+    /* ch 2: IN1 Pin 4  -> 31_1 CH3 */ {0u, 0u, 1u, 1u, 4u},
+    /* ch 3: IN1 Pin 5  -> 31_1 CH0 */ {0u, 0u, 0u, 0u, 5u},
+    /* ch 4: IN1 Pin 6  -> 31_1 CH1 */ {0u, 0u, 0u, 1u, 6u},
+    /* ch 5: IN1 Pin 7  -> 31_1 CH2 */ {0u, 0u, 1u, 0u, 7u},
+    /* ch 6: IN1 Pin 8  -> 31_1 CH5 */ {0u, 1u, 0u, 1u, 8u},
+    /* ch 7: IN1 Pin 9  -> 31_1 CH7 */ {0u, 1u, 1u, 1u, 9u},
+    /* ch 8: IN1 Pin 10 -> 31_1 CH6 */ {0u, 1u, 1u, 0u, 10u},
+    /* ch 9: IN1 Pin 11 -> 31_1 CH4 */ {0u, 1u, 0u, 0u, 11u},
 };
 
 /* ADC1 HAL 句柄 */
@@ -66,9 +66,9 @@ static uint16_t FsrAdc_ReadOnce(void)
  */
 void BSP_FSR_ADC_Init(void)
 {
-    RCC_PeriphCLKInitTypeDef periph_clk = { 0 };
-    GPIO_InitTypeDef         gpio_init  = { 0 };
-    ADC_ChannelConfTypeDef   ch_cfg     = { 0 };
+    RCC_PeriphCLKInitTypeDef periph_clk = {0};
+    GPIO_InitTypeDef gpio_init          = {0};
+    ADC_ChannelConfTypeDef ch_cfg       = {0};
 
     /* 1. 先断开两片多路复用开关，防止上电瞬态串扰 */
     BSP_FSR_MuxDisableAll();
