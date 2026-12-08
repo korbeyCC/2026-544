@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /* =============================================================================
- * 1. 状态机枚举与对外状态快照 (兼容蓝牙协议 0x14 状态查询)
+ * 1. 状态机枚举与对外状态快照 (Keil Watch 实时观测)
  * ============================================================================= */
 
 /**
@@ -45,7 +45,7 @@ typedef enum {
 } APP_LightZoneState_t;
 
 /**
- * @brief 运行状态只读快照 (供蓝牙 0x14 查询与 Keil Watch 观测)
+ * @brief 运行状态只读快照 (供 Keil Watch 观测)
  */
 typedef struct {
     uint8_t    global_state;    /* APP_LightGlobalState_t */
@@ -87,24 +87,22 @@ void APP_LightEngine_Init(void);
 void APP_LightEngine_Tick20ms(void);
 
 /**
- * @brief  获取当前引擎运行状态只读快照 (供蓝牙 0x14 指令调用)
+ * @brief  获取当前引擎运行状态只读快照
  * @param  out: 输出状态结构体指针
  * @retval 无
  */
 void APP_LightEngine_GetStatus(APP_LightStatus_t *out);
 
-/* ---------------- 传统模式蓝牙控制接口 (对应规格书 0x10 ~ 0x13) ---------------- */
+/* ---------------- 传统模式蓝牙控制接口 (对应规格书 0x10 ~ 0x12) ---------------- */
 
 /**
- * @brief  设置单色常亮模式 (0x10)
+ * @brief  设置单色常亮模式 (0x10，默认 500ms 平滑过渡)
  * @param  color     : 目标 RGB
  * @param  bri_pct   : 亮度 (0 ~ 100)
  * @param  duration_s: 持续时长 (秒，自动钳位至 1800)
- * @param  fade_ms   : 平滑过渡时长 (ms)
  * @retval 无
  */
-void APP_LightEngine_SetSolid(APP_Rgb8_t color, uint8_t bri_pct,
-                              uint16_t duration_s, uint16_t fade_ms);
+void APP_LightEngine_SetSolid(APP_Rgb8_t color, uint8_t bri_pct, uint16_t duration_s);
 
 /**
  * @brief  设置单色呼吸模式 (0x11)
@@ -131,14 +129,6 @@ void APP_LightEngine_SetBreath(APP_Rgb8_t color, uint8_t bri_min_pct, uint8_t br
 bool APP_LightEngine_SetMultiColor(const APP_Rgb8_t *colors, uint8_t count,
                                    uint8_t sub_mode, uint8_t bri_pct,
                                    uint16_t step_ms, uint16_t duration_s);
-
-/**
- * @brief  执行模式快捷控制动作 (0x13)
- * @param  action : 0=熄灯待机, 1=恢复默认白色呼吸, 2=立即结束余光回到待机
- * @param  fade_ms: 渐变过渡时长 (ms)
- * @retval true-成功; false-无效动作码
- */
-bool APP_LightEngine_QuickAction(uint8_t action, uint16_t fade_ms);
 
 #ifdef __cplusplus
 }

@@ -518,7 +518,8 @@ void APP_LightEngine_Tick20ms(void)
     /* 5. 第 4 层：流式逐灯珠合成 (无 450B canvas 额外开销) 并按输出模式提交 DMA */
     uint8_t  out_mode   = g_light_tuning.output_mode;
     uint16_t render_cnt = (out_mode == SPHERE_OUT_FULL_150) ? SPHERE_LEDS : SPHERE_PEEK_COUNT;
-    uint8_t  auto_col   = (uint8_t)(g_zone_center_led[s_focus_zone] / SPHERE_ROWS);
+    uint16_t focus_phi  = g_zone_coords_deg[s_focus_zone].phi_deg;
+    uint8_t  auto_col   = (uint8_t)((((uint32_t)focus_phi * SPHERE_COLS + 180u) / 360u) % SPHERE_COLS);
 
     if (out_mode != SPHERE_OUT_FULL_150) {
         BSP_WS2812_ClearAll();
@@ -655,18 +656,16 @@ void APP_LightEngine_GetStatus(APP_LightStatus_t *out)
 }
 
 /**
- * @brief  设置单色常亮模式 (0x10)
+ * @brief  设置单色常亮模式 (0x10，默认 500ms 平滑过渡)
  * @param  color     : 目标 RGB
  * @param  bri_pct   : 亮度 (0 ~ 100)
  * @param  duration_s: 持续时长 (秒)
- * @param  fade_ms   : 过渡时长 (ms)
  * @retval 无
  */
-void APP_LightEngine_SetSolid(APP_Rgb8_t color, uint8_t bri_pct,
-                              uint16_t duration_s, uint16_t fade_ms)
+void APP_LightEngine_SetSolid(APP_Rgb8_t color, uint8_t bri_pct, uint16_t duration_s)
 {
     taskENTER_CRITICAL();
-    APP_TradFx_SetSolid(&s_trad_fx, color, bri_pct, duration_s, fade_ms);
+    APP_TradFx_SetSolid(&s_trad_fx, color, bri_pct, duration_s, 500u);
     taskEXIT_CRITICAL();
 }
 
@@ -706,34 +705,4 @@ bool APP_LightEngine_SetMultiColor(const APP_Rgb8_t *colors, uint8_t count,
     ok = APP_TradFx_SetMultiColor(&s_trad_fx, colors, count, sub_mode, bri_pct, step_ms, duration_s);
     taskEXIT_CRITICAL();
     return ok;
-}
-
-/**
- * @brief  执行模式快捷控制动作 (0x13)
- * @param  action : 0=熄灯待机, 1=恢复默认白色呼吸, 2=立即结束余光回到待机
- * @param  fade_ms: 渐变过渡时长 (ms)
- * @retval true-成功; false-无效动作码
- */
-bool APP_LightEngine_QuickAction(uint8_t action, uint16_t fade_ms)
-{
-    if (action > 2u) {
-        return false;
-    }
-
-    taskENTER_CRITICAL();
-    if (action == 0u) {
-        APP_TradFx_SetOff(&s_trad_fx, fade_ms);
-    } else if (action == 1u) {
-        APP_TradFx_SetDefaultBreath(&s_trad_fx);
-    } else {
-        /* 立即结束所有余光与涟漪，平滑回归当前待机模式 */
-        s_global_state = (uint8_t)LIGHT_GLOBAL_STANDBY;
-        for (uint8_t z = 0u; z < SPHERE_ZONES; z++) {
-            s_zones[z].state = (uint8_t)LIGHT_ZONE_IDLE;
-            s_zones[z].deep  = 0u;
-        }
-        memset(s_ripples, 0, sizeof(s_ripples));
-    }
-    taskEXIT_CRITICAL();
-    return true;
 }

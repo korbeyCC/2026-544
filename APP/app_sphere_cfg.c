@@ -4,6 +4,10 @@
  */
 
 #include "app_sphere_cfg.h"
+#include "app_cfg.h"
+#if PLUG_ENABLE_STORAGE
+#include "app_Data.h"
+#endif
 
 /* =============================================================================
  * 1. 1~10 行绝对亮度硬上限表 (严格对应规格书 2.2 节: 90%, 100%, ..., 15%)
@@ -41,6 +45,14 @@ void APP_SphereCfg_Init(void)
     g_light_tuning.unlock_remain_pm   = SPHERE_UNLOCK_REMAIN_PM;
     g_light_tuning.ripple_guard_ms    = SPHERE_RIPPLE_GUARD_MS;
     g_light_tuning.whiten_coeff_pm    = SPHERE_ZONE_WHITEN_COEFF_PM;
+#if PLUG_ENABLE_STORAGE
+    /* 从已装载的 Flash 持久化参数恢复 5 项压感交互调参 (对应协议 0x31) */
+    g_light_tuning.press_active_th    = app_data.press_active_th;
+    g_light_tuning.ripple_delta_th    = app_data.ripple_delta_th;
+    g_light_tuning.unlock_remain_pm   = app_data.unlock_remain_pm;
+    g_light_tuning.ripple_guard_ms    = app_data.ripple_guard_ms;
+    g_light_tuning.whiten_coeff_pm    = app_data.whiten_coeff_pm;
+#endif
     g_light_tuning.bg_scale_min_pm    = SPHERE_BASE_BG_SCALE_MIN_PM;
     g_light_tuning.bg_scale_max_pm    = SPHERE_BASE_BG_SCALE_MAX_PM;
     g_light_tuning.zone_white_target  = SPHERE_ZONE_WHITE_TARGET;

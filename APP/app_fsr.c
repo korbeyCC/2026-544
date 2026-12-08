@@ -12,6 +12,9 @@
 #include "app_fsr.h"
 #include "app_main.h"
 #include "app_sphere_lut.h"
+#if PLUG_ENABLE_STORAGE
+#include "app_Data.h"
+#endif
 #include "FreeRTOS.h"
 #include "task.h"
 #include <string.h>
@@ -190,11 +193,13 @@ static uint16_t Fsr_ResOhmToForceG(uint8_t sensor_type, uint32_t res_ohm)
  * @brief  向 64 条本地环形事件队列推入一条压感变化事件 (满则丢弃并累加 drop_cnt)
  * @param  zone_id          : 光区 / 通道号 (0 ~ 9)
  * @param  pressure_permille: 归一化压力值 (0 ~ 1000)
- * @param  center_led       : 对应中心灯珠编号
  * @retval 无
  */
-static void Fsr_PushEvent(uint8_t zone_id, uint16_t pressure_permille, uint8_t center_led)
+static void Fsr_PushEvent(uint8_t zone_id, uint16_t pressure_permille)
 {
+    uint8_t  theta_deg = (zone_id < SPHERE_ZONES) ? g_zone_coords_deg[zone_id].theta_deg : 0u;
+    uint16_t phi_deg   = (zone_id < SPHERE_ZONES) ? g_zone_coords_deg[zone_id].phi_deg   : 0u;
+
     taskENTER_CRITICAL();
     if (s_evt_count >= APP_FSR_EVENT_QUEUE_SIZE) {
         if (s_evt_drop_cnt < 255u) {
@@ -203,7 +208,8 @@ static void Fsr_PushEvent(uint8_t zone_id, uint16_t pressure_permille, uint8_t c
     } else {
         s_evt_ring[s_evt_head].timestamp_ms      = HAL_GetTick();
         s_evt_ring[s_evt_head].zone_id           = zone_id;
-        s_evt_ring[s_evt_head].center_led        = center_led;
+        s_evt_ring[s_evt_head].theta_deg         = theta_deg;
+        s_evt_ring[s_evt_head].phi_deg           = phi_deg;
         s_evt_ring[s_evt_head].pressure_permille = pressure_permille;
         s_evt_head = (uint8_t)((s_evt_head + 1u) % APP_FSR_EVENT_QUEUE_SIZE);
         s_evt_count++;
@@ -238,29 +244,20 @@ static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
         if (adc > (uint16_t)(cfg->adc_min + FSR_ADC_NOISE_FLOOR)) {
             res = Fsr_AdcToResOhm(adc);
 
-            if (cfg->sensor_type == (uint8_t)APP_FSR_TYPE_LINEAR) {
-                /* 纯线性模式：直接按 (adc - adc_min) / (adc_max - adc_min) 映射 */
-                uint16_t span = (cfg->adc_max > cfg->adc_min) ? (uint16_t)(cfg->adc_max - cfg->adc_min) : 1u;
-                uint32_t num  = (uint32_t)(adc - cfg->adc_min) * (uint32_t)cfg->curve_k;
-                uint32_t val  = num / (uint32_t)span;
-                n_p = (uint16_t)((val > APP_FSR_NORM_MAX) ? APP_FSR_NORM_MAX : val);
-                f_g = (uint16_t)(((uint32_t)n_p * (uint32_t)cfg->force_max_g) / APP_FSR_NORM_MAX);
-            } else {
-                /* 规格书物理曲线模式：先用真实电压反算绝对克数，再减去静态零点预紧克数 */
-                uint16_t f_abs = Fsr_ResOhmToForceG(cfg->sensor_type, res);
-                uint16_t f_z   = 0u;
-                if (cfg->adc_min > FSR_ADC_NOISE_FLOOR) {
-                    f_z = Fsr_ResOhmToForceG(cfg->sensor_type, Fsr_AdcToResOhm(cfg->adc_min));
-                }
-
-                uint32_t f_net = (f_abs > f_z) ? (uint32_t)(f_abs - f_z) : 0u;
-                f_net = (f_net * (uint32_t)cfg->curve_k) / 1000u;
-                f_g   = (uint16_t)((f_net > FSR_FORCE_MAX_CLAMP_G) ? FSR_FORCE_MAX_CLAMP_G : f_net);
-
-                uint16_t f_max = (cfg->force_max_g > 0u) ? cfg->force_max_g : APP_FSR_DEFAULT_FORCE_MAX_G;
-                uint32_t val   = ((uint32_t)f_g * APP_FSR_NORM_MAX) / (uint32_t)f_max;
-                n_p = (uint16_t)((val > APP_FSR_NORM_MAX) ? APP_FSR_NORM_MAX : val);
+            /* 规格书物理曲线模式：先用真实电压反算绝对克数，再减去静态零点预紧克数 */
+            uint16_t f_abs = Fsr_ResOhmToForceG(cfg->sensor_type, res);
+            uint16_t f_z   = 0u;
+            if (cfg->adc_min > FSR_ADC_NOISE_FLOOR) {
+                f_z = Fsr_ResOhmToForceG(cfg->sensor_type, Fsr_AdcToResOhm(cfg->adc_min));
             }
+
+            uint32_t f_net = (f_abs > f_z) ? (uint32_t)(f_abs - f_z) : 0u;
+            f_net = (f_net * (uint32_t)cfg->curve_k) / 1000u;
+            f_g   = (uint16_t)((f_net > FSR_FORCE_MAX_CLAMP_G) ? FSR_FORCE_MAX_CLAMP_G : f_net);
+
+            uint16_t f_max = (cfg->force_max_g > 0u) ? cfg->force_max_g : APP_FSR_DEFAULT_FORCE_MAX_G;
+            uint32_t val   = ((uint32_t)f_g * APP_FSR_NORM_MAX) / (uint32_t)f_max;
+            n_p = (uint16_t)((val > APP_FSR_NORM_MAX) ? APP_FSR_NORM_MAX : val);
         }
 
         local_force[ch] = f_g;
@@ -290,7 +287,7 @@ static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
         bool     edge = ((prev == 0u && n_p > 0u) || (prev > 0u && n_p == 0u));
         if (edge || diff >= s_report_deadzone) {
             s_last_reported[ch] = n_p;
-            Fsr_PushEvent(ch, n_p, cfg->center_led);
+            Fsr_PushEvent(ch, n_p);
         }
     }
 
@@ -332,22 +329,33 @@ void APP_FSR_Init(void)
     memset(s_last_reported, 0, sizeof(s_last_reported));
     s_scan_frame_cnt = 0u;
 
+#if PLUG_ENABLE_STORAGE
+    /* 从 Flash 持久化配置恢复 10 路光区参数；若未标定静态零点则上电自动去皮 */
+    bool has_saved_zero = false;
+    for (uint8_t ch = 0u; ch < APP_FSR_CH_COUNT; ch++) {
+        g_fsr_cfg[ch] = app_data.zone_cfg[ch];
+        if (g_fsr_cfg[ch].adc_min > 0u) {
+            has_saved_zero = true;
+        }
+    }
+    g_fsr_tare_cmd = has_saved_zero ? 0u : 1u;
+#else
     /* 初始化 10 路默认配置：ch 0~6 默认大圆片 RP-C30-ST，ch 7~9 默认短尾褐片 RF-C18.3-ST */
     for (uint8_t ch = 0u; ch < APP_FSR_CH_COUNT; ch++) {
         g_fsr_cfg[ch].sensor_type = (ch < 7u) ? (uint8_t)APP_FSR_TYPE_RPC30 : (uint8_t)APP_FSR_TYPE_RFC18;
-        g_fsr_cfg[ch].center_led  = g_zone_center_led[ch]; /* 与 gen_sphere_lut.py 球面几何模型自动对齐 */
+        g_fsr_cfg[ch].reserved    = 0u;
         g_fsr_cfg[ch].adc_min     = 0u;
-        g_fsr_cfg[ch].adc_max     = (ch < 7u) ? 3000u : 3785u;
         g_fsr_cfg[ch].force_max_g = APP_FSR_DEFAULT_FORCE_MAX_G;
         g_fsr_cfg[ch].curve_k     = (ch < 7u) ? APP_FSR_DEFAULT_CURVE_K_RPC30 : APP_FSR_DEFAULT_CURVE_K_RFC18;
     }
+    g_fsr_tare_cmd = 1u; /* 上电启动后自动执行一次 10 路静态归零去皮 */
+#endif
 
     s_evt_head        = 0u;
     s_evt_tail        = 0u;
     s_evt_count       = 0u;
     s_evt_drop_cnt    = 0u;
     s_report_deadzone = APP_FSR_DEFAULT_DEADZONE;
-    g_fsr_tare_cmd    = 1u; /* 上电启动后自动执行一次 10 路静态归零去皮 */
 
     xTaskCreate(APP_FSR_Task,
                 "APP_FSR",
