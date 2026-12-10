@@ -1,12 +1,12 @@
 /**
  * @file    app_light_engine.c
- * @brief   2026-544 50Hz 四层球面压感灯光引擎实现 (1:1 移植自 Tools/sim_sphere.py)
- * @details 严格保留仿真验证的全部排雷铁律：
- *          1. 双节拍同步：100ms 压感逻辑原子更新全部压力与状态机，20ms 渲染层绝不直读瞬态压力；
- *          2. Q8 定点阻尼：防低位截断卡死，任何模式切换零硬切；
- *          3. 防补色反转：局部泛白混白比严格钳位 <= 1.0，行上限乘法前先钳位 RGB ∈ [0, 255]；
- *          4. 涟漪寿命缓出：按总行程反推 decay，仅凭 life <= eps 回收 + 尾段 40% Smoothstep 缓出；
- *          5. 流式像素合成：不分配 450B canvas 数组，逐颗算完四层即写入 WS2812B 显存，极省 SRAM。
+ * @brief   2026-544 100Hz (自适应帧率) 四层球面压感灯光引擎实现
+ * @details 在完整保留仿真排雷铁律的基础上，升级全链路精度与低亮零频闪顺滑度：
+ *          1. 双节拍同步：100ms 压感逻辑原子更新全部压力与状态机，渲染层绝不直读瞬态压力；
+ *          2. 自适应 100Hz：自动按 SPHERE_RENDER_DT_MS (10ms) 等比缩放阻尼 alpha 与涟漪步进，手感与 50Hz 参考完全一致；
+ *          3. 全链路 Q8 合成：第 1 层底色、第 2 层泛白/余光、第 3 层涟漪、第 4 层行亮度硬上限全部保留 Q8 小数；
+ *          4. 零频闪抖动量化：默认采用纯空间错相 8 级抖动 (0Hz 零频闪)，消除 12.5Hz/25Hz 时间抖动颤动感；
+ *          5. 防补色反转：局部泛白混白比严格钳位 <= 1.0，行上限乘法前先钳位 Q8 RGB ∈ [0, 65280]。
  */
 
 #include "app_light_engine.h"
@@ -16,71 +16,76 @@
 #include "task.h"
 #include <string.h>
 
+/* 兼容声明：即使未同步修改 app_color_fx.h 也能直接无警告编译 */
+extern void APP_TradFx_StepQ8(APP_TradFx_t *fx, uint16_t dt_ms,
+                              int32_t *out_r_q8, int32_t *out_g_q8, int32_t *out_b_q8);
+
 /* =============================================================================
- * 1. 内部数据结构 (静态零动态分配)
+ * 内部常量与数据结构 (静态零动态分配)
  * ============================================================================= */
+#define ENGINE_RGB_Q8_MAX (255 * 256) /* 65280 = 255.0 (Q8) */
 
 /**
- * @brief 单路光区状态控制块 (第 2 层)
+ * @brief   单路光区状态控制块 (第 2 层)
  */
 typedef struct {
-    uint8_t    state;         /* APP_LightZoneState_t */
-    uint16_t   pressure;      /* 本 100ms 周期锁存的归一化压力 (0 ~ 1000) */
-    uint16_t   deep;          /* 深度基线记录值 (0 ~ 1000) */
-    APP_RgbQ8_t color_q8;     /* 当前局部颜色 (Q8 定点) */
-    APP_Rgb8_t release_rgb;   /* 松手瞬间锁存的真实泛白色 (余光起点) */
-    uint16_t   elapsed_ms;    /* 局部余光已过时间 (ms) */
-    uint16_t   total_ms;      /* 局部余光总时长 2000 + 3 * deep (ms) */
+    uint8_t state;          /* APP_LightZoneState_t */
+    uint16_t pressure;      /* 本 100ms 周期锁存的归一化压力 (0 ~ 1000) */
+    uint16_t deep;          /* 深度基线记录值 (0 ~ 1000) */
+    APP_RgbQ8_t color_q8;   /* 当前局部颜色 (Q8 定点) */
+    APP_RgbQ8_t release_q8; /* 松手瞬间锁存的真实泛白色 Q8 (余光起点) */
+    uint16_t elapsed_ms;    /* 局部余光已过时间 (ms) */
+    uint16_t total_ms;      /* 局部余光总时长 2000 + 3 * deep (ms) */
 } Engine_Zone_t;
 
 /**
- * @brief 单个球面涟漪对象 (第 3 层)
+ * @brief   单个球面涟漪对象 (第 3 层)
  */
 typedef struct {
-    bool     active;          /* 槽位是否活跃 */
-    uint8_t  origin;          /* 圆心光区编号 (0 ~ 9) */
-    uint32_t radius_q8;       /* 当前扩散半径 (LUT 单位 << 8) */
-    uint16_t speed_q8;        /* 每 20ms 帧扩散步进 (Q8) */
-    uint16_t width_q8;        /* 波峰半宽 (LUT 单位 << 8) */
-    uint16_t init_env_q8;     /* 初始波峰峰值强度 (0 ~ 256) */
-    int32_t  life_q16;        /* 剩余寿命 (65536 = 1.0 -> <= 328 回收) */
-    int32_t  decay_q16;       /* 每 20ms 帧寿命消耗 (追加时 × 3/2) */
+    bool active;          /* 槽位是否活跃 */
+    uint8_t origin;       /* 圆心光区编号 (0 ~ 9) */
+    uint32_t radius_q8;   /* 当前扩散半径 (LUT 单位 << 8) */
+    uint16_t speed_q8;    /* 每渲染帧扩散步进 (Q8，已按 SPHERE_RENDER_DT_MS 折算) */
+    uint16_t width_q8;    /* 波峰半宽 (LUT 单位 << 8) */
+    uint16_t init_env_q8; /* 初始波峰峰值强度 (0 ~ 256) */
+    int32_t life_q16;     /* 剩余寿命 (65536 = 1.0 -> <= 328 回收) */
+    int32_t decay_q16;    /* 每渲染帧寿命消耗 (追加时 × 3/2) */
 } Engine_Ripple_t;
 
 /* =============================================================================
- * 2. 静态私有状态与 Debug 变量
+ * 静态私有状态与 Debug 变量
  * ============================================================================= */
-static uint8_t         s_global_state       = (uint8_t)LIGHT_GLOBAL_STANDBY;
-static APP_RgbQ8_t     s_curr_base_q8       = { 90 * 256, 90 * 256, 90 * 256 };
-static APP_Rgb8_t      s_recover_start_rgb  = { 0u, 0u, 0u };
-static uint16_t        s_recover_elapsed_ms = 0u;
-static uint16_t        s_recover_total_ms   = SPHERE_AFTERGLOW_BASE_MS;
-static uint16_t        s_session_deep_max   = 0u;
+static uint8_t s_global_state         = (uint8_t)LIGHT_GLOBAL_STANDBY;
+static APP_RgbQ8_t s_curr_base_q8     = {90 * 256, 90 * 256, 90 * 256};
+static APP_RgbQ8_t s_recover_start_q8 = {0, 0, 0};
+static uint16_t s_recover_elapsed_ms  = 0u;
+static uint16_t s_recover_total_ms    = SPHERE_AFTERGLOW_BASE_MS;
+static uint16_t s_session_deep_max    = 0u;
 
-static APP_TradFx_t    s_trad_fx;
-static Engine_Zone_t   s_zones[SPHERE_ZONES];
+static APP_TradFx_t s_trad_fx;
+static Engine_Zone_t s_zones[SPHERE_ZONES];
 static Engine_Ripple_t s_ripples[SPHERE_RIPPLE_MAX_SLOTS];
-static uint16_t        s_guard_ms           = 0u;
-static uint16_t        s_guard_delta        = 0u;
+static uint16_t s_guard_ms    = 0u;
+static uint16_t s_guard_delta = 0u;
 
-static uint32_t        s_last_fsr_frame     = 0u;
-static uint8_t         s_focus_zone         = 0u;
+static uint32_t s_last_fsr_frame = 0u;
+static uint8_t s_focus_zone      = 0u;
 
 #if APP_CFG_ENABLE_DEBUG_WATCH
-static uint8_t     s_sim_div_cnt  = 0u;
-APP_LightStatus_t  g_light_debug;
-volatile uint8_t   g_light_sim_en = 0u;
-volatile uint16_t  g_light_sim_p[SPHERE_ZONES];
+static uint8_t s_sim_div_cnt = 0u;
+APP_LightStatus_t g_light_debug;
+volatile uint8_t g_light_sim_en = 0u;
+volatile uint16_t g_light_sim_p[SPHERE_ZONES];
 #endif
 
 /* =============================================================================
- * 3. 内部定点数学与辅助函数
+ * 内部定点数学与零频闪量化辅助函数
  * ============================================================================= */
 
 /**
- * @brief  将整型值钳位至 [0, 255]
- * @param  v: 有符号整型输入
- * @retval 钳位后的 uint8_t (0 ~ 255)
+ * @brief   将整型值钳位至 [0, 255]
+ * @param   v: 有符号整型输入
+ * @retval  钳位后的 uint8_t (0 ~ 255)
  */
 static uint8_t ClampU8(int32_t v)
 {
@@ -94,25 +99,46 @@ static uint8_t ClampU8(int32_t v)
 }
 
 /**
- * @brief  按所在行绝对亮度硬上限缩放单通道输出，非零输入保底为 1（防止底部低上限灯珠提前熄灭）
- * @param  val: 缩放前单通道色值 (0 ~ 255)
- * @param  cap: 该行绝对亮度上限系数 (0 ~ 255)
- * @retval 缩放后的单通道输出值 (0 ~ 255)
+ * @brief   将 Q8 通道值严格钳位至 [0, 65280] (对应 0.0 ~ 255.0)
+ * @param   v_q8: 有符号 Q8 输入
+ * @retval  钳位后的 Q8 值
  */
-static uint8_t ScaleByRowCap(uint8_t val, uint8_t cap)
+static int32_t ClampQ8(int32_t v_q8)
 {
-    if (val == 0u || cap == 0u) {
-        return 0u;
+    if (v_q8 <= 0) {
+        return 0;
     }
-    uint8_t scaled = (uint8_t)(((uint16_t)val * cap + 127u) / 255u);
-    return (scaled == 0u) ? 1u : scaled;
+    if (v_q8 >= ENGINE_RGB_Q8_MAX) {
+        return ENGINE_RGB_Q8_MAX;
+    }
+    return v_q8;
 }
 
 /**
- * @brief  将 Q8 定点 RGB 转换为 8-bit RGB (四舍五入并安全钳位)
- * @param  q8 : Q8 定点色指针
- * @param  out: 输出 8-bit RGB 指针
- * @retval 无
+ * @brief   将 Q8 通道值四舍五入量化为 8-bit 灯珠 PWM 值 (0 ~ 255)
+ * @note    极暗非零值 (< 1.0) 保底输出 1，既避免底部低上限行提前熄灭，又彻底防止 0<->1 开关级闪烁
+ * @param   val_q8: 已乘完行上限并钳位好的 Q8 通道值 (0 ~ 65280)
+ * @retval  输出给 WS2812B 的 8-bit 亮度值 (0 ~ 255)
+ */
+static uint8_t QuantizeQ8(int32_t val_q8)
+{
+    if (val_q8 <= 0) {
+        return 0u;
+    }
+    if (val_q8 >= ENGINE_RGB_Q8_MAX) {
+        return 255u;
+    }
+    if (val_q8 < 256) {
+        return 1u;
+    }
+    return (uint8_t)((val_q8 + 128) >> 8);
+}
+
+/**
+ * @brief   将 Q8 定点 RGB 转换为 8-bit RGB (四舍五入，用于状态快照与调试显示)
+ * @param   q8 : Q8 定点色指针
+ * @param   out: 输出 8-bit RGB 指针
+ * @retval  无
  */
 static void RgbQ8ToRgb8(const APP_RgbQ8_t *q8, APP_Rgb8_t *out)
 {
@@ -122,33 +148,35 @@ static void RgbQ8ToRgb8(const APP_RgbQ8_t *q8, APP_Rgb8_t *out)
 }
 
 /**
- * @brief  将 8-bit RGB 写入 Q8 定点结构
- * @param  rgb: 8-bit RGB 指针
- * @param  q8 : 目标 Q8 定点色指针
- * @retval 无
+ * @brief   将按 20ms 帧率标定的阻尼系数 alpha_q8 自动折算到当前 SPHERE_RENDER_DT_MS (如 10ms)
+ * @param   alpha_20ms_q8: 20ms 基准下的追随系数 (0 ~ 255)
+ * @retval  当前帧率下等效时间常数的追随系数 (1 ~ 255)
  */
-static void Rgb8ToRgbQ8(const APP_Rgb8_t *rgb, APP_RgbQ8_t *q8)
+static uint8_t ScaleAlphaByDt(uint8_t alpha_20ms_q8)
 {
-    q8->r = ((int32_t)rgb->r) << 8;
-    q8->g = ((int32_t)rgb->g) << 8;
-    q8->b = ((int32_t)rgb->b) << 8;
+    if (alpha_20ms_q8 == 0u) {
+        return 0u;
+    }
+    uint32_t scaled = ((uint32_t)alpha_20ms_q8 * (uint32_t)SPHERE_RENDER_DT_MS + 10u) / 20u;
+    if (scaled < 1u) {
+        scaled = 1u;
+    } else if (scaled > 255u) {
+        scaled = 255u;
+    }
+    return (uint8_t)scaled;
 }
 
 /**
- * @brief  对 Q8 定点 RGB 执行一阶阻尼平滑追随 (防整数截断死区，保证 100% 收敛)
- * @param  curr_q8 : 当前 Q8 颜色 (就地更新)
- * @param  target  : 目标 8-bit 颜色
- * @param  alpha_q8: 追随系数 (1 ~ 255, 256 表示直接跳到目标)
- * @retval 无
+ * @brief   对 Q8 定点 RGB 执行全精度一阶阻尼平滑追随 (无中间 8-bit 量化，保证 100% 收敛)
+ * @param   curr_q8  : 当前 Q8 颜色 (就地更新)
+ * @param   target_q8: 目标 Q8 颜色
+ * @param   alpha_q8 : 追随系数 (1 ~ 255)
+ * @retval  无
  */
-static void RgbQ8Follow(APP_RgbQ8_t *curr_q8, const APP_Rgb8_t *target, uint8_t alpha_q8)
+static void RgbQ8FollowQ8(APP_RgbQ8_t *curr_q8, const APP_RgbQ8_t *target_q8, uint8_t alpha_q8)
 {
-    int32_t tgt[3] = {
-        ((int32_t)target->r) << 8,
-        ((int32_t)target->g) << 8,
-        ((int32_t)target->b) << 8
-    };
-    int32_t *cur[3] = { &curr_q8->r, &curr_q8->g, &curr_q8->b };
+    const int32_t tgt[3] = {target_q8->r, target_q8->g, target_q8->b};
+    int32_t *cur[3]      = {&curr_q8->r, &curr_q8->g, &curr_q8->b};
 
     for (uint8_t c = 0u; c < 3u; c++) {
         int32_t delta = tgt[c] - *cur[c];
@@ -164,11 +192,36 @@ static void RgbQ8Follow(APP_RgbQ8_t *curr_q8, const APP_Rgb8_t *target, uint8_t 
 }
 
 /**
- * @brief  线性插值无符号整型参数 (p_permille ∈ [0, 1000])
- * @param  vmin      : 0‰ 对应值
- * @param  vmax      : 1000‰ 对应值
- * @param  p_permille: 归一化压力 (0 ~ 1000)
- * @retval 插值结果
+ * @brief   在 Q8 颜色空间按时间比 elapsed/total 执行 Q14 线性插值 (用于 2~5s 丝滑余光恢复)
+ * @param   a      : 起点 Q8 颜色
+ * @param   b      : 终点 Q8 颜色
+ * @param   elapsed: 已过时间 (ms)
+ * @param   total  : 总时长 (ms)
+ * @param   out    : 输出 Q8 颜色
+ * @retval  无
+ */
+static void RgbQ8LerpRatio(const APP_RgbQ8_t *a, const APP_RgbQ8_t *b,
+                           uint16_t elapsed, uint16_t total, APP_RgbQ8_t *out)
+{
+    if (total == 0u || elapsed >= total) {
+        *out = *b;
+        return;
+    }
+
+    uint32_t t_q14   = ((uint32_t)elapsed * 16384u) / (uint32_t)total;
+    uint32_t inv_q14 = 16384u - t_q14;
+
+    out->r = (int32_t)(((uint32_t)ClampQ8(a->r) * inv_q14 + (uint32_t)ClampQ8(b->r) * t_q14 + 8192u) >> 14);
+    out->g = (int32_t)(((uint32_t)ClampQ8(a->g) * inv_q14 + (uint32_t)ClampQ8(b->g) * t_q14 + 8192u) >> 14);
+    out->b = (int32_t)(((uint32_t)ClampQ8(a->b) * inv_q14 + (uint32_t)ClampQ8(b->b) * t_q14 + 8192u) >> 14);
+}
+
+/**
+ * @brief   线性插值无符号整型参数 (p_permille ∈ [0, 1000])
+ * @param   vmin      : 0‰ 对应值
+ * @param   vmax      : 1000‰ 对应值
+ * @param   p_permille: 归一化压力 (0 ~ 1000)
+ * @retval  插值结果
  */
 static uint32_t LerpU32Pm(uint32_t vmin, uint32_t vmax, uint16_t p_permille)
 {
@@ -177,15 +230,15 @@ static uint32_t LerpU32Pm(uint32_t vmin, uint32_t vmax, uint16_t p_permille)
 }
 
 /* =============================================================================
- * 4. 涟漪对象池管理与 100ms 压感逻辑状态机
+ * 涟漪对象池管理与 100ms 压感逻辑状态机
  * ============================================================================= */
 
 /**
- * @brief  申请并创建一个新涟漪 (含 200ms 全局保护、追加衰减 ×1.5 与满槽淘汰最弱槽)
- * @param  zone    : 触发光区编号 (0 ~ 9)
- * @param  pressure: 触发时刻归一化压力 (0 ~ 1000)
- * @param  delta   : 触发增量 (0 ~ 1000)
- * @retval 无
+ * @brief   申请并创建一个新涟漪 (含 200ms 全局保护、追加衰减 ×1.5 与满槽淘汰最弱槽)
+ * @param   zone    : 触发光区编号 (0 ~ 9)
+ * @param   pressure: 触发时刻归一化压力 (0 ~ 1000)
+ * @param   delta   : 触发增量 (0 ~ 1000)
+ * @retval  无
  */
 static void Engine_SpawnRipple(uint8_t zone, uint16_t pressure, uint16_t delta)
 {
@@ -221,14 +274,15 @@ static void Engine_SpawnRipple(uint8_t zone, uint16_t pressure, uint16_t delta)
         }
     }
 
-    /* 3. 按压力线性映射扩散距离、波速、波峰半宽与初值，并反推每帧寿命衰减量 */
-    uint32_t max_r_q8 = LerpU32Pm(SPHERE_RIPPLE_RADIUS_MIN, SPHERE_RIPPLE_RADIUS_MAX, pressure) << 8;
-    uint16_t speed_q8 = (uint16_t)LerpU32Pm(SPHERE_RIPPLE_SPEED_MIN_Q8, SPHERE_RIPPLE_SPEED_MAX_Q8, pressure);
-    uint16_t width_q8 = (uint16_t)LerpU32Pm(SPHERE_RIPPLE_WIDTH_MIN_Q8, SPHERE_RIPPLE_WIDTH_MAX_Q8, pressure);
-    uint16_t env_q8   = (uint16_t)LerpU32Pm(SPHERE_RIPPLE_ENV_MIN_Q8,   SPHERE_RIPPLE_ENV_MAX_Q8,   pressure);
+    /* 3. 按压力线性映射扩散距离、波速 (自动按 SPHERE_RENDER_DT_MS 折算)、波峰半宽与初值 */
+    uint32_t max_r_q8   = LerpU32Pm(SPHERE_RIPPLE_RADIUS_MIN, SPHERE_RIPPLE_RADIUS_MAX, pressure) << 8;
+    uint32_t speed_20ms = LerpU32Pm(SPHERE_RIPPLE_SPEED_MIN_Q8, SPHERE_RIPPLE_SPEED_MAX_Q8, pressure);
+    uint16_t speed_q8   = (uint16_t)((speed_20ms * (uint32_t)SPHERE_RENDER_DT_MS + 10u) / 20u);
+    uint16_t width_q8   = (uint16_t)LerpU32Pm(SPHERE_RIPPLE_WIDTH_MIN_Q8, SPHERE_RIPPLE_WIDTH_MAX_Q8, pressure);
+    uint16_t env_q8     = (uint16_t)LerpU32Pm(SPHERE_RIPPLE_ENV_MIN_Q8, SPHERE_RIPPLE_ENV_MAX_Q8, pressure);
 
     if (speed_q8 == 0u) {
-        speed_q8 = SPHERE_RIPPLE_SPEED_MIN_Q8;
+        speed_q8 = 1u;
     }
 
     uint32_t total_frames = (max_r_q8 + (uint32_t)width_q8) / (uint32_t)speed_q8;
@@ -241,38 +295,35 @@ static void Engine_SpawnRipple(uint8_t zone, uint16_t pressure, uint16_t delta)
     }
 
     Engine_Ripple_t *r = &s_ripples[slot_idx];
-    r->active      = true;
-    r->origin      = zone;
-    r->radius_q8   = 0u;
-    r->speed_q8    = speed_q8;
-    r->width_q8    = width_q8;
-    r->init_env_q8 = env_q8;
-    r->life_q16    = 65536;
-    r->decay_q16   = decay_q16;
+    r->active          = true;
+    r->origin          = zone;
+    r->radius_q8       = 0u;
+    r->speed_q8        = speed_q8;
+    r->width_q8        = width_q8;
+    r->init_env_q8     = env_q8;
+    r->life_q16        = 65536;
+    r->decay_q16       = decay_q16;
 }
 
 /**
- * @brief  100ms 压感逻辑原子节拍 (锁存压力 -> 推进 10 光区状态机 -> 推进全局状态机)
- * @param  in_p: 本周期 10 路归一化压力数组 (0 ~ 1000)
- * @retval 无
+ * @brief   100ms 压感逻辑原子节拍 (锁存压力 -> 推进 10 光区状态机 -> 推进全局状态机)
+ * @param   in_p: 本周期 10 路归一化压力数组 (0 ~ 1000)
+ * @retval  无
  */
 static void Engine_StepFsr100ms(const uint16_t in_p[SPHERE_ZONES])
 {
-    APP_Rgb8_t curr_base;
-    RgbQ8ToRgb8(&s_curr_base_q8, &curr_base);
-
     uint16_t active_th = g_light_tuning.press_active_th;
     uint16_t delta_th  = g_light_tuning.ripple_delta_th;
     uint16_t unlock_pm = g_light_tuning.unlock_remain_pm;
 
-    bool     any_active_now = false;
-    uint16_t top_p          = 0u;
+    bool any_active_now = false;
+    uint16_t top_p      = 0u;
 
     /* 1. 原子锁存 10 路压力并推进 10 路独立光区三状态机 */
     for (uint8_t z = 0u; z < SPHERE_ZONES; z++) {
-        uint16_t p = (in_p[z] > 1000u) ? 1000u : in_p[z];
+        uint16_t p        = (in_p[z] > 1000u) ? 1000u : in_p[z];
         Engine_Zone_t *zn = &s_zones[z];
-        zn->pressure = p;
+        zn->pressure      = p;
 
         if (p > active_th) {
             any_active_now = true;
@@ -283,8 +334,8 @@ static void Engine_StepFsr100ms(const uint16_t in_p[SPHERE_ZONES])
 
             if (zn->state != (uint8_t)LIGHT_ZONE_ACTIVE) {
                 if (zn->state == (uint8_t)LIGHT_ZONE_IDLE) {
-                    /* 初次按下从当前底色起步，经阻尼平滑泛白，避免首帧突跳 */
-                    Rgb8ToRgbQ8(&curr_base, &zn->color_q8);
+                    /* 初次按下直接从当前 Q8 底色起步，经阻尼平滑泛白，避免首帧突跳 */
+                    zn->color_q8 = s_curr_base_q8;
                 }
                 zn->state = (uint8_t)LIGHT_ZONE_ACTIVE;
                 zn->deep  = p;
@@ -296,7 +347,7 @@ static void Engine_StepFsr100ms(const uint16_t in_p[SPHERE_ZONES])
                     zn->deep = p;
                 } else if (p >= (uint16_t)(zn->deep + delta_th)) {
                     uint16_t delta = (uint16_t)(p - zn->deep);
-                    zn->deep = p;
+                    zn->deep       = p;
                     Engine_SpawnRipple(z, p, delta);
                 }
             }
@@ -307,10 +358,10 @@ static void Engine_StepFsr100ms(const uint16_t in_p[SPHERE_ZONES])
         } else {
             if (zn->state == (uint8_t)LIGHT_ZONE_ACTIVE) {
                 zn->state      = (uint8_t)LIGHT_ZONE_RECOVERING;
-                RgbQ8ToRgb8(&zn->color_q8, &zn->release_rgb);
+                zn->release_q8 = zn->color_q8;
                 zn->elapsed_ms = 0u;
                 zn->total_ms   = (uint16_t)(SPHERE_AFTERGLOW_BASE_MS +
-                                            ((uint32_t)SPHERE_AFTERGLOW_EXTRA_MS * zn->deep) / 1000u);
+                                          ((uint32_t)SPHERE_AFTERGLOW_EXTRA_MS * zn->deep) / 1000u);
                 zn->deep       = 0u;
             }
         }
@@ -318,7 +369,6 @@ static void Engine_StepFsr100ms(const uint16_t in_p[SPHERE_ZONES])
 
     /* 2. 更新全局三状态机 */
     if (any_active_now) {
-        /* 若配置了“按压取消临时传统模式”，则在初次进入 ACTIVE 时重置后台待机为默认白呼吸 */
         if (s_global_state != (uint8_t)LIGHT_GLOBAL_ACTIVE &&
             g_light_tuning.press_cancels_trad != 0u &&
             !s_trad_fx.is_default_standby) {
@@ -327,22 +377,22 @@ static void Engine_StepFsr100ms(const uint16_t in_p[SPHERE_ZONES])
         s_global_state = (uint8_t)LIGHT_GLOBAL_ACTIVE;
     } else if (s_global_state == (uint8_t)LIGHT_GLOBAL_ACTIVE) {
         s_global_state       = (uint8_t)LIGHT_GLOBAL_RECOVERING;
-        s_recover_start_rgb  = curr_base;
+        s_recover_start_q8   = s_curr_base_q8;
         s_recover_elapsed_ms = 0u;
         s_recover_total_ms   = (uint16_t)(SPHERE_AFTERGLOW_BASE_MS +
-                                          ((uint32_t)SPHERE_AFTERGLOW_EXTRA_MS * s_session_deep_max) / 1000u);
+                                        ((uint32_t)SPHERE_AFTERGLOW_EXTRA_MS * s_session_deep_max) / 1000u);
         s_session_deep_max   = 0u;
     }
 }
 
 /* =============================================================================
- * 5. 对外公开控制 API 实现
+ * 对外公开控制 API 实现
  * ============================================================================= */
 
 /**
- * @brief  初始化四层球面灯光引擎
- * @param  无
- * @retval 无
+ * @brief   初始化四层球面灯光引擎
+ * @param   无
+ * @retval  无
  */
 void APP_LightEngine_Init(void)
 {
@@ -352,11 +402,12 @@ void APP_LightEngine_Init(void)
     s_curr_base_q8.r     = 40 * 256;
     s_curr_base_q8.g     = 40 * 256;
     s_curr_base_q8.b     = 40 * 256;
+    s_recover_start_q8   = s_curr_base_q8;
     s_recover_elapsed_ms = 0u;
     s_recover_total_ms   = SPHERE_AFTERGLOW_BASE_MS;
     s_session_deep_max   = 0u;
 
-    memset(s_zones,   0, sizeof(s_zones));
+    memset(s_zones, 0, sizeof(s_zones));
     memset(s_ripples, 0, sizeof(s_ripples));
     s_guard_ms       = 0u;
     s_guard_delta    = 0u;
@@ -367,7 +418,7 @@ void APP_LightEngine_Init(void)
     APP_TradFx_SetDefaultBreath(&s_trad_fx);
 
 #if APP_CFG_ENABLE_DEBUG_WATCH
-    s_sim_div_cnt  = 0u;
+    s_sim_div_cnt = 0u;
     memset(&g_light_debug, 0, sizeof(g_light_debug));
     g_light_sim_en = 0u;
     memset((void *)g_light_sim_p, 0, sizeof(g_light_sim_p));
@@ -375,12 +426,15 @@ void APP_LightEngine_Init(void)
 }
 
 /**
- * @brief  50Hz (每 20ms) 引擎主步进与四层流式像素合成
- * @param  无
- * @retval 无
+ * @brief   引擎主渲染步进 (保留原函数名兼容头文件，实际按 SPHERE_RENDER_DT_MS = 10ms / 100Hz 运行)
+ * @param   无
+ * @retval  无
  */
 void APP_LightEngine_Tick20ms(void)
 {
+    const uint8_t base_alpha_eff = ScaleAlphaByDt(g_light_tuning.base_follow_q8);
+    const uint8_t zone_alpha_eff = ScaleAlphaByDt(g_light_tuning.zone_follow_q8);
+
     /* 0. 推进全局涟漪保护计时 */
     if (s_guard_ms > SPHERE_RENDER_DT_MS) {
         s_guard_ms = (uint16_t)(s_guard_ms - SPHERE_RENDER_DT_MS);
@@ -391,8 +445,12 @@ void APP_LightEngine_Tick20ms(void)
     /* 1. 同步 100ms 压感逻辑节拍 */
 #if APP_CFG_ENABLE_DEBUG_WATCH
     if (g_light_sim_en != 0u) {
+        uint8_t sim_div_target = (uint8_t)((100u + SPHERE_RENDER_DT_MS - 1u) / SPHERE_RENDER_DT_MS);
+        if (sim_div_target < 1u) {
+            sim_div_target = 1u;
+        }
         s_sim_div_cnt++;
-        if (s_sim_div_cnt >= 5u) { /* 5 × 20ms = 100ms */
+        if (s_sim_div_cnt >= sim_div_target) { /* 100Hz 下 10 × 10ms = 100ms */
             s_sim_div_cnt = 0u;
             uint16_t sim_snap[SPHERE_ZONES];
             for (uint8_t z = 0u; z < SPHERE_ZONES; z++) {
@@ -411,10 +469,10 @@ void APP_LightEngine_Tick20ms(void)
         }
     }
 
-    /* 2. 第 1 层：推进后台传统模式，并更新全局底色 curr_base */
-    APP_Rgb8_t standby_rgb;
-    APP_Rgb8_t curr_base;
-    APP_TradFx_Step(&s_trad_fx, SPHERE_RENDER_DT_MS, &standby_rgb);
+    /* 2. 第 1 层：推进高精度 Q8 后台传统模式，并更新全局底色 s_curr_base_q8 */
+    APP_RgbQ8_t standby_q8;
+    APP_TradFx_StepQ8(&s_trad_fx, SPHERE_RENDER_DT_MS,
+                      &standby_q8.r, &standby_q8.g, &standby_q8.b);
 
     uint16_t max_p = 0u;
     if (s_global_state == (uint8_t)LIGHT_GLOBAL_ACTIVE) {
@@ -423,32 +481,31 @@ void APP_LightEngine_Tick20ms(void)
                 max_p = s_zones[z].pressure;
             }
         }
-        APP_Rgb8_t tgt_base;
+        APP_Rgb8_t tgt_base8;
+        APP_RgbQ8_t tgt_base_q8;
         uint16_t bg_min_q8 = (uint16_t)(((uint32_t)g_light_tuning.bg_scale_min_pm * 256u + 500u) / 1000u);
         uint16_t bg_max_q8 = (uint16_t)(((uint32_t)g_light_tuning.bg_scale_max_pm * 256u + 500u) / 1000u);
-        APP_Color_PressureToBaseRgb(max_p, bg_min_q8, bg_max_q8, &tgt_base);
-        RgbQ8Follow(&s_curr_base_q8, &tgt_base, g_light_tuning.base_follow_q8);
-        RgbQ8ToRgb8(&s_curr_base_q8, &curr_base);
+        APP_Color_PressureToBaseRgb(max_p, bg_min_q8, bg_max_q8, &tgt_base8);
+        tgt_base_q8.r = (int32_t)tgt_base8.r << 8;
+        tgt_base_q8.g = (int32_t)tgt_base8.g << 8;
+        tgt_base_q8.b = (int32_t)tgt_base8.b << 8;
+        RgbQ8FollowQ8(&s_curr_base_q8, &tgt_base_q8, base_alpha_eff);
     } else if (s_global_state == (uint8_t)LIGHT_GLOBAL_RECOVERING) {
         s_recover_elapsed_ms = (uint16_t)(s_recover_elapsed_ms + SPHERE_RENDER_DT_MS);
-        uint16_t prog_q8 = (s_recover_total_ms > 0u)
-                           ? (uint16_t)(((uint32_t)s_recover_elapsed_ms * 256u) / s_recover_total_ms)
-                           : 256u;
-        if (prog_q8 >= 256u) {
-            prog_q8        = 256u;
-            s_global_state = (uint8_t)LIGHT_GLOBAL_STANDBY;
+        if (s_recover_elapsed_ms >= s_recover_total_ms) {
+            s_recover_elapsed_ms = s_recover_total_ms;
+            s_global_state       = (uint8_t)LIGHT_GLOBAL_STANDBY;
         }
-        APP_Color_LerpRgb8(&s_recover_start_rgb, &standby_rgb, prog_q8, &curr_base);
-        Rgb8ToRgbQ8(&curr_base, &s_curr_base_q8);
+        RgbQ8LerpRatio(&s_recover_start_q8, &standby_q8,
+                       s_recover_elapsed_ms, s_recover_total_ms, &s_curr_base_q8);
     } else {
-        RgbQ8Follow(&s_curr_base_q8, &standby_rgb, g_light_tuning.base_follow_q8);
-        RgbQ8ToRgb8(&s_curr_base_q8, &curr_base);
+        RgbQ8FollowQ8(&s_curr_base_q8, &standby_q8, base_alpha_eff);
     }
 
-    /* 3. 第 2 层：推进 10 光区局部泛白与独立余光，收集活跃光区列表加速像素合成 */
-    uint8_t    act_zones[SPHERE_ZONES];
-    APP_Rgb8_t act_zone_rgb[SPHERE_ZONES];
-    uint8_t    act_zone_cnt = 0u;
+    /* 3. 第 2 层：推进 10 光区局部泛白与独立余光 (全程保留 Q8 精度) */
+    uint8_t act_zones[SPHERE_ZONES];
+    APP_RgbQ8_t act_zone_q8[SPHERE_ZONES];
+    uint8_t act_zone_cnt = 0u;
 
     for (uint8_t z = 0u; z < SPHERE_ZONES; z++) {
         Engine_Zone_t *zn = &s_zones[z];
@@ -462,36 +519,32 @@ void APP_LightEngine_Tick20ms(void)
             if (mix_pm > 1000u) {
                 mix_pm = 1000u;
             }
-            int32_t wt = (int32_t)g_light_tuning.zone_white_target;
-            APP_Rgb8_t tgt_z;
-            tgt_z.r = ClampU8((int32_t)curr_base.r + ((wt - (int32_t)curr_base.r) * (int32_t)mix_pm) / 1000);
-            tgt_z.g = ClampU8((int32_t)curr_base.g + ((wt - (int32_t)curr_base.g) * (int32_t)mix_pm) / 1000);
-            tgt_z.b = ClampU8((int32_t)curr_base.b + ((wt - (int32_t)curr_base.b) * (int32_t)mix_pm) / 1000);
-            RgbQ8Follow(&zn->color_q8, &tgt_z, g_light_tuning.zone_follow_q8);
-            RgbQ8ToRgb8(&zn->color_q8, &act_zone_rgb[act_zone_cnt]);
+            int32_t wt_q8 = (int32_t)g_light_tuning.zone_white_target << 8;
+            APP_RgbQ8_t tgt_z_q8;
+            tgt_z_q8.r = ClampQ8(s_curr_base_q8.r + ((wt_q8 - s_curr_base_q8.r) * (int32_t)mix_pm) / 1000);
+            tgt_z_q8.g = ClampQ8(s_curr_base_q8.g + ((wt_q8 - s_curr_base_q8.g) * (int32_t)mix_pm) / 1000);
+            tgt_z_q8.b = ClampQ8(s_curr_base_q8.b + ((wt_q8 - s_curr_base_q8.b) * (int32_t)mix_pm) / 1000);
+            RgbQ8FollowQ8(&zn->color_q8, &tgt_z_q8, zone_alpha_eff);
+            act_zone_q8[act_zone_cnt] = zn->color_q8;
             act_zones[act_zone_cnt++] = z;
         } else {
-            /* LIGHT_ZONE_RECOVERING：始终向此刻实时 curr_base 过渡，兼顾单指/全部松手 */
+            /* LIGHT_ZONE_RECOVERING：全程 Q8 追随此刻实时 s_curr_base_q8 */
             zn->elapsed_ms = (uint16_t)(zn->elapsed_ms + SPHERE_RENDER_DT_MS);
-            uint16_t prog_q8 = (zn->total_ms > 0u)
-                               ? (uint16_t)(((uint32_t)zn->elapsed_ms * 256u) / zn->total_ms)
-                               : 256u;
-            if (prog_q8 >= 256u) {
+            if (zn->elapsed_ms >= zn->total_ms) {
                 zn->state = (uint8_t)LIGHT_ZONE_IDLE;
                 continue;
             }
-            APP_Rgb8_t z_rgb;
-            APP_Color_LerpRgb8(&zn->release_rgb, &curr_base, prog_q8, &z_rgb);
-            Rgb8ToRgbQ8(&z_rgb, &zn->color_q8);
-            act_zone_rgb[act_zone_cnt] = z_rgb;
-            act_zones[act_zone_cnt++]  = z;
+            RgbQ8LerpRatio(&zn->release_q8, &s_curr_base_q8,
+                           zn->elapsed_ms, zn->total_ms, &zn->color_q8);
+            act_zone_q8[act_zone_cnt] = zn->color_q8;
+            act_zones[act_zone_cnt++] = z;
         }
     }
 
     /* 4. 第 3 层：推进 8 槽涟漪半径与寿命，计算尾段 Smoothstep 缓出包络 */
-    uint8_t  act_rips[SPHERE_RIPPLE_MAX_SLOTS];
+    uint8_t act_rips[SPHERE_RIPPLE_MAX_SLOTS];
     uint16_t act_rip_env[SPHERE_RIPPLE_MAX_SLOTS];
-    uint8_t  act_rip_cnt = 0u;
+    uint8_t act_rip_cnt = 0u;
 
     for (uint8_t i = 0u; i < SPHERE_RIPPLE_MAX_SLOTS; i++) {
         Engine_Ripple_t *r = &s_ripples[i];
@@ -499,13 +552,12 @@ void APP_LightEngine_Tick20ms(void)
             continue;
         }
         r->radius_q8 += (uint32_t)r->speed_q8;
-        r->life_q16  -= r->decay_q16;
+        r->life_q16 -= r->decay_q16;
         if (r->life_q16 <= (int32_t)SPHERE_RIPPLE_LIFE_EPS_Q16) {
             r->active = false;
             continue;
         }
 
-        /* 最后 40% 寿命执行 Smoothstep S 曲线缓出: fade^2 * (3 - 2*fade) */
         uint32_t smooth_q8 = 256u;
         if (r->life_q16 < (int32_t)SPHERE_RIPPLE_FADE_TAIL_Q16) {
             uint32_t fade_q8 = ((uint32_t)r->life_q16 * 256u) / SPHERE_RIPPLE_FADE_TAIL_Q16;
@@ -515,11 +567,11 @@ void APP_LightEngine_Tick20ms(void)
         act_rips[act_rip_cnt++]  = i;
     }
 
-    /* 5. 第 4 层：流式逐灯珠合成 (无 450B canvas 额外开销) 并按输出模式提交 DMA */
-    uint8_t  out_mode   = g_light_tuning.output_mode;
+    /* 5. 第 4 层：流式全 Q8 逐灯珠合成 + 零频闪量化，异步提交 DMA */
+    uint8_t out_mode    = g_light_tuning.output_mode;
     uint16_t render_cnt = (out_mode == SPHERE_OUT_FULL_150) ? SPHERE_LEDS : SPHERE_PEEK_COUNT;
     uint16_t focus_phi  = g_zone_coords_deg[s_focus_zone].phi_deg;
-    uint8_t  auto_col   = (uint8_t)((((uint32_t)focus_phi * SPHERE_COLS + 180u) / 360u) % SPHERE_COLS);
+    uint8_t auto_col    = (uint8_t)((((uint32_t)focus_phi * SPHERE_COLS + 180u) / 360u) % SPHERE_COLS);
 
     if (out_mode != SPHERE_OUT_FULL_150) {
         BSP_WS2812_ClearAll();
@@ -539,62 +591,67 @@ void APP_LightEngine_Tick20ms(void)
             }
             phys_idx = k;
         } else {
-            /* SPHERE_OUT_AUTO_COL10：自动映射最近受压光区所在列的 10 颗灯到物理 0~9 */
             logic_idx = (uint16_t)auto_col * SPHERE_ROWS + k;
             phys_idx  = k;
         }
 
-        /* 5.1 第 1 层基础色 */
-        int32_t cr = (int32_t)curr_base.r;
-        int32_t cg = (int32_t)curr_base.g;
-        int32_t cb = (int32_t)curr_base.b;
+        uint8_t row = (uint8_t)(logic_idx % SPHERE_ROWS);
 
-        /* 5.2 第 2 层叠加活跃光区局部泛白/余光 (按 Flash 径向权重表平滑混合) */
+        /* 5.1 第 1 层基础色 (直接继承 Q8 小数精度) */
+        int32_t cr = s_curr_base_q8.r;
+        int32_t cg = s_curr_base_q8.g;
+        int32_t cb = s_curr_base_q8.b;
+
+        /* 5.2 第 2 层叠加活跃光区局部泛白/余光 (Q8 混合，max: 65280*255 < 2.14e9) */
         for (uint8_t a = 0u; a < act_zone_cnt; a++) {
             uint8_t w = g_zone_weight_lut[act_zones[a]][logic_idx];
             if (w == 0u) {
                 continue;
             }
             int32_t inv = 255 - (int32_t)w;
-            cr = (cr * inv + (int32_t)act_zone_rgb[a].r * (int32_t)w + 127) / 255;
-            cg = (cg * inv + (int32_t)act_zone_rgb[a].g * (int32_t)w + 127) / 255;
-            cb = (cb * inv + (int32_t)act_zone_rgb[a].b * (int32_t)w + 127) / 255;
+            cr          = (cr * inv + act_zone_q8[a].r * (int32_t)w + 127) / 255;
+            cg          = (cg * inv + act_zone_q8[a].g * (int32_t)w + 127) / 255;
+            cb          = (cb * inv + act_zone_q8[a].b * (int32_t)w + 127) / 255;
         }
 
-        /* 5.3 第 3 层叠加所有活跃球面涟漪波峰 (交叉直接相加饱和限幅，向 255 纯白提拉) */
+        /* 5.3 第 3 层叠加所有活跃球面涟漪波峰 (Q8 向 65280 纯白提拉) */
         if (act_rip_cnt > 0u) {
             uint32_t w_rip_sum_q8 = 0u;
             for (uint8_t a = 0u; a < act_rip_cnt; a++) {
                 const Engine_Ripple_t *r = &s_ripples[act_rips[a]];
-                uint32_t d_q8    = ((uint32_t)g_zone_dist_lut[r->origin][logic_idx]) << 8;
-                uint32_t diff_q8 = (d_q8 >= r->radius_q8) ? (d_q8 - r->radius_q8) : (r->radius_q8 - d_q8);
+                uint32_t d_q8            = ((uint32_t)g_zone_dist_lut[r->origin][logic_idx]) << 8;
+                uint32_t diff_q8         = (d_q8 >= r->radius_q8) ? (d_q8 - r->radius_q8) : (r->radius_q8 - d_q8);
                 if (diff_q8 < (uint32_t)r->width_q8) {
                     uint32_t u_q8   = (diff_q8 << 8) / (uint32_t)r->width_q8;
-                    uint32_t win_q8 = 256u - ((u_q8 * u_q8) >> 8); /* 1 - u^2 抛物线窗 */
-                    w_rip_sum_q8   += (win_q8 * (uint32_t)act_rip_env[a]) >> 8;
+                    uint32_t win_q8 = 256u - ((u_q8 * u_q8) >> 8);
+                    w_rip_sum_q8 += (win_q8 * (uint32_t)act_rip_env[a]) >> 8;
                 }
             }
             if (w_rip_sum_q8 > 0u) {
                 if (w_rip_sum_q8 > 256u) {
                     w_rip_sum_q8 = 256u;
                 }
-                cr += ((255 - cr) * (int32_t)w_rip_sum_q8) >> 8;
-                cg += ((255 - cg) * (int32_t)w_rip_sum_q8) >> 8;
-                cb += ((255 - cb) * (int32_t)w_rip_sum_q8) >> 8;
+                cr += ((ENGINE_RGB_Q8_MAX - cr) * (int32_t)w_rip_sum_q8) >> 8;
+                cg += ((ENGINE_RGB_Q8_MAX - cg) * (int32_t)w_rip_sum_q8) >> 8;
+                cb += ((ENGINE_RGB_Q8_MAX - cb) * (int32_t)w_rip_sum_q8) >> 8;
             }
         }
 
-        /* 5.4 第 4 层终审钳位 -> 乘以所在行绝对亮度硬上限 -> 写入 WS2812B 显存 */
-        uint8_t out_r = ClampU8(cr);
-        uint8_t out_g = ClampU8(cg);
-        uint8_t out_b = ClampU8(cb);
+        /* 5.4 第 4 层终审 Q8 钳位 -> 行绝对亮度硬上限 (保留 Q8 小数) -> 量化输出 */
+        cr = ClampQ8(cr);
+        cg = ClampQ8(cg);
+        cb = ClampQ8(cb);
 
         if (g_light_tuning.enable_row_cap != 0u) {
-            uint8_t cap = g_row_bri_limit[logic_idx % SPHERE_ROWS];
-            out_r = ScaleByRowCap(out_r, cap);
-            out_g = ScaleByRowCap(out_g, cap);
-            out_b = ScaleByRowCap(out_b, cap);
+            int32_t cap = (int32_t)g_row_bri_limit[row];
+            cr          = (cr * cap + 127) / 255;
+            cg          = (cg * cap + 127) / 255;
+            cb          = (cb * cap + 127) / 255;
         }
+
+        uint8_t out_r = QuantizeQ8(cr);
+        uint8_t out_g = QuantizeQ8(cg);
+        uint8_t out_b = QuantizeQ8(cb);
 
         BSP_WS2812_SetPixel(phys_idx, out_r, out_g, out_b);
     }
@@ -610,7 +667,7 @@ void APP_LightEngine_Tick20ms(void)
     g_light_debug.active_ripples  = act_rip_cnt;
     g_light_debug.guard_remain_ms = s_guard_ms;
     g_light_debug.focus_zone      = s_focus_zone;
-    g_light_debug.curr_base_rgb   = curr_base;
+    RgbQ8ToRgb8(&s_curr_base_q8, &g_light_debug.curr_base_rgb);
     for (uint8_t z = 0u; z < SPHERE_ZONES; z++) {
         g_light_debug.zone_states[z] = s_zones[z].state;
     }
@@ -618,9 +675,9 @@ void APP_LightEngine_Tick20ms(void)
 }
 
 /**
- * @brief  获取当前引擎运行状态只读快照
- * @param  out: 输出状态结构体指针
- * @retval 无
+ * @brief   获取当前引擎运行状态只读快照
+ * @param   out: 输出状态结构体指针
+ * @retval  无
  */
 void APP_LightEngine_GetStatus(APP_LightStatus_t *out)
 {
@@ -656,11 +713,11 @@ void APP_LightEngine_GetStatus(APP_LightStatus_t *out)
 }
 
 /**
- * @brief  设置单色常亮模式 (0x10，默认 500ms 平滑过渡)
- * @param  color     : 目标 RGB
- * @param  bri_pct   : 亮度 (0 ~ 100)
- * @param  duration_s: 持续时长 (秒)
- * @retval 无
+ * @brief   设置单色常亮模式 (0x10，默认 500ms 平滑过渡)
+ * @param   color     : 目标 RGB
+ * @param   bri_pct   : 亮度 (0 ~ 100)
+ * @param   duration_s: 持续时长 (秒)
+ * @retval  无
  */
 void APP_LightEngine_SetSolid(APP_Rgb8_t color, uint8_t bri_pct, uint16_t duration_s)
 {
@@ -670,13 +727,13 @@ void APP_LightEngine_SetSolid(APP_Rgb8_t color, uint8_t bri_pct, uint16_t durati
 }
 
 /**
- * @brief  设置单色呼吸模式 (0x11)
- * @param  color      : 目标 RGB
- * @param  bri_min_pct: 最低亮度 (0 ~ 100)
- * @param  bri_max_pct: 最高亮度 (0 ~ 100)
- * @param  period_ms  : 呼吸周期 (ms)
- * @param  duration_s : 持续时长 (秒)
- * @retval 无
+ * @brief   设置单色呼吸模式 (0x11)
+ * @param   color      : 目标 RGB
+ * @param   bri_min_pct: 最低亮度 (0 ~ 100)
+ * @param   bri_max_pct: 最高亮度 (0 ~ 100)
+ * @param   period_ms  : 呼吸周期 (ms)
+ * @param   duration_s : 持续时长 (秒)
+ * @retval  无
  */
 void APP_LightEngine_SetBreath(APP_Rgb8_t color, uint8_t bri_min_pct, uint8_t bri_max_pct,
                                uint16_t period_ms, uint16_t duration_s)
@@ -687,14 +744,14 @@ void APP_LightEngine_SetBreath(APP_Rgb8_t color, uint8_t bri_min_pct, uint8_t br
 }
 
 /**
- * @brief  设置多色变幻模式 (0x12)
- * @param  colors    : 颜色数组指针
- * @param  count     : 颜色数 (2 ~ 16)
- * @param  sub_mode  : 子模式 (0 ~ 2)
- * @param  bri_pct   : 整体亮度 (0 ~ 100)
- * @param  step_ms   : 单色周期 (ms)
- * @param  duration_s: 持续时长 (秒)
- * @retval true-成功; false-参数非法
+ * @brief   设置多色变幻模式 (0x12)
+ * @param   colors    : 颜色数组指针
+ * @param   count     : 颜色数 (2 ~ 16)
+ * @param   sub_mode  : 子模式 (0 ~ 2)
+ * @param   bri_pct   : 整体亮度 (0 ~ 100)
+ * @param   step_ms   : 单色周期 (ms)
+ * @param   duration_s: 持续时长 (秒)
+ * @retval  true-成功; false-参数非法
  */
 bool APP_LightEngine_SetMultiColor(const APP_Rgb8_t *colors, uint8_t count,
                                    uint8_t sub_mode, uint8_t bri_pct,

@@ -58,7 +58,7 @@ void APP_SphereCfg_Init(void)
     g_light_tuning.zone_white_target  = SPHERE_ZONE_WHITE_TARGET;
     g_light_tuning.base_follow_q8     = SPHERE_BASE_FOLLOW_ALPHA_Q8;
     g_light_tuning.zone_follow_q8     = SPHERE_ZONE_FOLLOW_ALPHA_Q8;
-    g_light_tuning.enable_row_cap     = 1u; /* 出厂默认开启行亮度上限保护电池与散热 */
+    g_light_tuning.enable_row_cap     = 1; /* 出厂默认开启行亮度上限保护电池与散热 */
     g_light_tuning.output_mode        = SPHERE_DEFAULT_OUTPUT_MODE;
     g_light_tuning.zigzag_wiring      = SPHERE_DEFAULT_ZIGZAG_WIRING;
     g_light_tuning.press_cancels_trad = SPHERE_PRESS_CANCELS_TRAD;
