@@ -12,6 +12,7 @@
 #include "app_ble_proto.h"
 #include "app_main.h"
 #include "app_fsr.h"
+#include "app_battery.h"
 #include "app_light_engine.h"
 #include "app_sphere_cfg.h"
 #include "crc16.h"
@@ -281,6 +282,35 @@ static void Ble_HandleGetDevInfo(uint8_t seq, uint8_t len)
     Ble_WriteU16LE(&body[15], SPHERE_LEDS);
 
     (void)Ble_SendFrame(seq, (uint8_t)BLE_CMD_GET_DEV_INFO, body, (uint8_t)sizeof(body));
+}
+
+/**
+ * @brief  处理 0x02 查询电池电量与充电状态 (响应 LEN = 12, 无阻塞读取后台快照)
+ * @param  seq: 请求帧序号
+ * @param  len: 请求载荷长度 (必须为 0)
+ * @retval 无
+ */
+static void Ble_HandleGetBattInfo(uint8_t seq, uint8_t len)
+{
+    if (len != 0u) {
+        Ble_SendAck(seq, (uint8_t)BLE_CMD_GET_BATT_INFO, BLE_STATUS_ERR_PARAM);
+        return;
+    }
+
+    BSP_SW6106_Info_t info;
+    APP_Battery_GetInfo(&info);
+
+    uint8_t body[12];
+    body[0] = info.online ? 1u : 0u;
+    body[1] = info.soc_pct;
+    body[2] = info.chg_state;
+    body[3] = info.typec_role;
+    Ble_WriteU16LE(&body[4],  info.vbat_mv);
+    Ble_WriteU16LE(&body[6],  info.vout_mv);
+    Ble_WriteU16LE(&body[8],  info.ichg_ma);
+    Ble_WriteU16LE(&body[10], info.ntc_mv);
+
+    (void)Ble_SendFrame(seq, (uint8_t)BLE_CMD_GET_BATT_INFO, body, (uint8_t)sizeof(body));
 }
 
 /**
@@ -674,6 +704,10 @@ static void Ble_DispatchFrame(uint8_t seq, uint8_t cmd, const uint8_t *payload, 
     switch (cmd) {
         case BLE_CMD_GET_DEV_INFO:
             Ble_HandleGetDevInfo(seq, len);
+            break;
+
+        case BLE_CMD_GET_BATT_INFO:
+            Ble_HandleGetBattInfo(seq, len);
             break;
 
         case BLE_CMD_SET_SOLID:

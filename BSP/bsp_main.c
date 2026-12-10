@@ -8,6 +8,7 @@
 #include "bsp_ws2812.h"
 #include "bsp_fsr_adc.h"
 #include "bsp_ble_uart.h"
+#include "bsp_sw6106.h"
 
 /**
  * @brief  初始化全部底层板级外设驱动 (GPIO -> WS2812B -> 压感 ADC/MUX -> 蓝牙 USART1)
@@ -27,4 +28,7 @@ void BSP_Init(void)
 
     /* 4. 蓝牙模块 HF-BL500 USART1 (PA9/PA10, 115200) + DMA + SPSC 环形缓冲初始化 */
     BSP_BLE_Init();
+
+    /* 5. 快充与电量管理芯片 SW6106 软件 I2C (PB13/PB14) 初始化 */
+    BSP_SW6106_Init();
 }

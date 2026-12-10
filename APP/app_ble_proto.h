@@ -37,8 +37,9 @@ extern "C" {
 
 /* V1.1 命令字枚举 */
 typedef enum {
-    BLE_CMD_GET_DEV_INFO = 0x01u, /* 查询设备固定信息 */
-    BLE_CMD_SET_SOLID    = 0x10u, /* 设置单色常亮模式 */
+    BLE_CMD_GET_DEV_INFO  = 0x01u, /* 查询设备固定信息 */
+    BLE_CMD_GET_BATT_INFO = 0x02u, /* 查询电池电量与充电状态 */
+    BLE_CMD_SET_SOLID     = 0x10u, /* 设置单色常亮模式 */
     BLE_CMD_SET_BREATH   = 0x11u, /* 设置单色呼吸模式 */
     BLE_CMD_SET_MULTI    = 0x12u, /* 设置多色变幻模式 */
     BLE_CMD_CFG_REPORT   = 0x20u, /* 配置压感上报模式 */
