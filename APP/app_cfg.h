@@ -18,23 +18,23 @@
  * ----------------------------------------------------------------------------- */
 #define PLUG_ENABLE_STORAGE   1 /* Flash 末页参数持久化插件 (Plugins/storage_manager) */
 #define PLUG_ENABLE_WS2812    1 /* WS2812B 8珠乒乓 DMA 插件 (Plugins/ws2812_dma) */
-#define PLUG_ENABLE_BLE_HF500 1 /* 高飞 HF-BL500 双 DMA 蓝牙插件 (Plugins/ble_hf500) */
+#define PLUG_ENABLE_BLE_HF500 1 /* 汉枫 HF-BL500 双 DMA 蓝牙插件 (Plugins/ble_hf500) */
 
 /* -----------------------------------------------------------------------------
  * 2. 调试观测与硬件测试总开关 (开发期设 1 方便 Keil Watch/硬件测试，量产期置 0 释放 RAM)
  * ----------------------------------------------------------------------------- */
-#define APP_CFG_ENABLE_DEBUG_WATCH 1 /* 总开关：控制 g_fsr_debug / g_ble_debug / 蓝牙回显 / 灯带测试 */
+#define APP_CFG_ENABLE_DEBUG_WATCH 0 /* 总开关：控制 g_fsr_debug / g_ble_debug / 蓝牙回显 / 灯带测试 */
 #define APP_CFG_ENABLE_DEBUG_PRINT 0 /* 串口调试打印开关 (USART1 已分配给蓝牙，默认关闭) */
 
 #if APP_CFG_ENABLE_DEBUG_WATCH
-#define APP_CFG_TEST_LED_MODE 0u /* 灯带测试模式: 0=正常球面引擎业务, 1=流水灯, 2=单灯波形 */
+    #define APP_CFG_TEST_LED_MODE 0u /* 灯带测试模式: 0=正常球面引擎业务, 1=流水灯, 2=单灯波形 */
 #else
-#define APP_CFG_TEST_LED_MODE 0u /* 发布态强制关闭硬件测试模式 */
+    #define APP_CFG_TEST_LED_MODE 0u /* 发布态强制关闭硬件测试模式 */
 #endif
 
 #if APP_CFG_ENABLE_DEBUG_PRINT
 extern UART_HandleTypeDef huart1;
-#define APP_CFG_DEBUG_UART_HANDLE huart1 /* 调试串口句柄 */
+    #define APP_CFG_DEBUG_UART_HANDLE huart1 /* 调试串口句柄 */
 #endif
 
 /* -----------------------------------------------------------------------------
@@ -68,7 +68,7 @@ extern UART_HandleTypeDef huart1;
  *    注：本项目无需掉电高频计数；关闭 PVD 中断写 Flash 以杜绝欠压擦页破坏参数区
  * ----------------------------------------------------------------------------- */
 #define APP_CFG_DATA_MAGIC_NUMBER    0x54420261u /* 2026-544 专属 Flash 校验魔数 */
-#define APP_CFG_DATA_STRUCT_VERSION  1u          /* 参数结构体版本号 */
+#define APP_CFG_DATA_STRUCT_VERSION  4u          /* 参数结构体版本号 (V4: ZoneConfig[10] + 0x31 交互调参) */
 #define APP_CFG_ENABLE_PVD_PROTECT   0           /* 关闭 PVD 掉电写盘，避免欠压擦除末页 */
 #define APP_CFG_ENABLE_PVD_COUNT_LOG 0           /* 关闭倒数第 2 页免擦除计数日志 */
 

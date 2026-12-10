@@ -12,6 +12,9 @@
 #include "app_fsr.h"
 #include "app_main.h"
 #include "app_sphere_lut.h"
+#if PLUG_ENABLE_STORAGE
+    #include "app_Data.h"
+#endif
 #include "FreeRTOS.h"
 #include "task.h"
 #include <string.h>
@@ -19,64 +22,65 @@
 /* =============================================================================
  * 1. 内部常量与官方规格书电导-压力查表 (零 powf 大库依赖，高精度分段线性插值)
  * ============================================================================= */
-#define FSR_ADC_SAMPLES_PER_CH      4u      /* 每通道单轮采样均值次数 */
-#define FSR_SWEEPS_PER_FRAME        2u      /* 2 轮 × 50ms = 100ms 输出一帧 */
-#define FSR_TARE_SWEEPS             2u      /* 自动归零累计扫描轮数 (100ms) */
-#define FSR_ADC_CLAMP_HIGH          4060u   /* 分压反算防除零上限 (~3.27V) */
-#define FSR_ADC_NOISE_FLOOR         8u      /* 去零偏后的微小底噪死区 (~6.4mV) */
-#define FSR_RES_OPEN_OHM            999999u /* 开路电阻显示标记 (Ω) */
-#define FSR_RES_MIN_OHM             50u     /* 扣除模拟开关内阻后的最小下限 (Ω) */
-#define FSR_FORCE_MAX_CLAMP_G       25000u  /* 物理克数输出饱和上限 (25kg) */
+#define FSR_ADC_SAMPLES_PER_CH 4u      /* 每通道单轮采样均值次数 */
+#define FSR_SWEEPS_PER_FRAME   2u      /* 2 轮 × 50ms = 100ms 输出一帧 */
+#define FSR_TARE_SWEEPS        2u      /* 自动归零累计扫描轮数 (100ms) */
+#define FSR_ADC_CLAMP_HIGH     4060u   /* 分压反算防除零上限 (~3.27V) */
+#define FSR_ADC_NOISE_FLOOR    8u      /* 去零偏后的微小底噪死区 (~6.4mV) */
+#define FSR_RES_OPEN_OHM       999999u /* 开路电阻显示标记 (Ω) */
+#define FSR_RES_MIN_OHM        50u     /* 扣除模拟开关内阻后的最小下限 (Ω) */
+#define FSR_FORCE_MAX_CLAMP_G  25000u  /* 物理克数输出饱和上限 (25kg) */
 
 /**
  * @brief 电导(uS = 10^6 / R_ohm) -> 压力克数(g) 曲线锚点
  */
-typedef struct {
+typedef struct
+{
     uint32_t g_us;    /* 传感器电导 (微西门子, 1000 uS = 1 mS = 1/1kΩ) */
     uint16_t force_g; /* 对应物理压力 (g) */
 } Fsr_CurvePoint_t;
 
 /* RP-C30-ST (20g~20kg) 曲线表：由规格书第 2 页右图 1/R@F 红色实测曲线像素扫描精确提取 */
 static const Fsr_CurvePoint_t s_rpc30_lut[] = {
-    {    0u,     0u }, /* 开路 */
-    {    5u,    20u }, /* 200  kΩ -> 20g (首页标定触发力) */
-    {   13u,   200u }, /* 76.9 kΩ -> 200g */
-    {   46u,   400u }, /* 21.7 kΩ -> 400g */
-    {   85u,   600u }, /* 11.8 kΩ -> 600g */
-    {  110u,   800u }, /* 9.09 kΩ -> 800g */
-    {  136u,  1000u }, /* 7.35 kΩ -> 1000g */
-    {  182u,  1500u }, /* 5.49 kΩ -> 1500g */
-    {  214u,  2000u }, /* 4.67 kΩ -> 2000g */
-    {  299u,  3000u }, /* 3.34 kΩ -> 3000g */
-    {  367u,  4000u }, /* 2.72 kΩ -> 4000g */
-    {  481u,  6000u }, /* 2.08 kΩ -> 6000g */
-    {  589u,  8000u }, /* 1.70 kΩ -> 8000g */
-    {  696u, 10000u }, /* 1.44 kΩ -> 10000g */
-    {  890u, 15000u }, /* 1.12 kΩ -> 15000g */
-    { 1000u, 20000u }, /* 1.00 kΩ -> 20000g */
+    {0u, 0u},        /* 开路 */
+    {5u, 20u},       /* 200  kΩ -> 20g (首页标定触发力) */
+    {13u, 200u},     /* 76.9 kΩ -> 200g */
+    {46u, 400u},     /* 21.7 kΩ -> 400g */
+    {85u, 600u},     /* 11.8 kΩ -> 600g */
+    {110u, 800u},    /* 9.09 kΩ -> 800g */
+    {136u, 1000u},   /* 7.35 kΩ -> 1000g */
+    {182u, 1500u},   /* 5.49 kΩ -> 1500g */
+    {214u, 2000u},   /* 4.67 kΩ -> 2000g */
+    {299u, 3000u},   /* 3.34 kΩ -> 3000g */
+    {367u, 4000u},   /* 2.72 kΩ -> 4000g */
+    {481u, 6000u},   /* 2.08 kΩ -> 6000g */
+    {589u, 8000u},   /* 1.70 kΩ -> 8000g */
+    {696u, 10000u},  /* 1.44 kΩ -> 10000g */
+    {890u, 15000u},  /* 1.12 kΩ -> 15000g */
+    {1000u, 20000u}, /* 1.00 kΩ -> 20000g */
 };
 
 /* RF-C18.3-ST (20g~6kg+) 曲线表：严格按规格书拟合公式 R(kΩ) = 153.1 * F^(-0.69) (R^2=0.997) 精确四舍五入生成 */
 static const Fsr_CurvePoint_t s_rfc18_lut[] = {
-    {    0u,     0u }, /* 开路 */
-    {    5u,     5u }, /* 200 kΩ 起始平滑段 */
-    {   52u,    20u }, /* 19.38kΩ -> 20g */
-    {   97u,    50u }, /* 10.30kΩ -> 50g */
-    {  157u,   100u }, /* 6.38 kΩ -> 100g */
-    {  253u,   200u }, /* 3.96 kΩ -> 200g */
-    {  334u,   300u }, /* 2.99 kΩ -> 300g */
-    {  476u,   500u }, /* 2.10 kΩ -> 500g */
-    {  629u,   750u }, /* 1.59 kΩ -> 750g */
-    {  767u,  1000u }, /* 1.30 kΩ -> 1000g */
-    { 1015u,  1500u }, /* 0.985kΩ -> 1500g */
-    { 1238u,  2000u }, /* 0.808kΩ -> 2000g */
-    { 1638u,  3000u }, /* 0.611kΩ -> 3000g */
-    { 1997u,  4000u }, /* 0.501kΩ -> 4000g */
-    { 2642u,  6000u }, /* 0.378kΩ -> 6000g */
-    { 3222u,  8000u }, /* 0.310kΩ -> 8000g */
+    {0u, 0u},       /* 开路 */
+    {5u, 5u},       /* 200 kΩ 起始平滑段 */
+    {52u, 20u},     /* 19.38kΩ -> 20g */
+    {97u, 50u},     /* 10.30kΩ -> 50g */
+    {157u, 100u},   /* 6.38 kΩ -> 100g */
+    {253u, 200u},   /* 3.96 kΩ -> 200g */
+    {334u, 300u},   /* 2.99 kΩ -> 300g */
+    {476u, 500u},   /* 2.10 kΩ -> 500g */
+    {629u, 750u},   /* 1.59 kΩ -> 750g */
+    {767u, 1000u},  /* 1.30 kΩ -> 1000g */
+    {1015u, 1500u}, /* 0.985kΩ -> 1500g */
+    {1238u, 2000u}, /* 0.808kΩ -> 2000g */
+    {1638u, 3000u}, /* 0.611kΩ -> 3000g */
+    {1997u, 4000u}, /* 0.501kΩ -> 4000g */
+    {2642u, 6000u}, /* 0.378kΩ -> 6000g */
+    {3222u, 8000u}, /* 0.310kΩ -> 8000g */
 };
 
-#define FSR_ARRAY_LEN(arr)  ((uint8_t)(sizeof(arr) / sizeof((arr)[0])))
+#define FSR_ARRAY_LEN(arr) ((uint8_t)(sizeof(arr) / sizeof((arr)[0])))
 
 /* =============================================================================
  * 2. 对外可观测全局变量与内部状态
@@ -84,22 +88,25 @@ static const Fsr_CurvePoint_t s_rfc18_lut[] = {
 #if APP_CFG_ENABLE_DEBUG_WATCH
 APP_FSR_DebugView_t g_fsr_debug;
 #endif
-APP_FSR_ChConfig_t  g_fsr_cfg[APP_FSR_CH_COUNT];
-volatile uint16_t   g_fsr_mux_ron_ohm = 0u; /* XL14051 模拟开关内阻补偿 (Ω，实测后可在线调整) */
-volatile uint8_t    g_fsr_tare_cmd    = 0u; /* Watch 窗口写 1 立即重新一键归零 */
+APP_FSR_ChConfig_t g_fsr_cfg[APP_FSR_CH_COUNT];
+volatile uint16_t g_fsr_mux_ron_ohm = 0u; /* XL14051 模拟开关内阻补偿 (Ω，实测后可在线调整) */
+volatile uint8_t g_fsr_tare_cmd     = 0u; /* Watch 窗口写 1 立即重新一键归零 */
 
 /* 供任务间安全拷贝的最新快照与帧序号 */
 static APP_FSR_Snapshot_t s_snapshot;
-static uint32_t           s_scan_frame_cnt = 0u;
+static uint32_t s_scan_frame_cnt = 0u;
 
-/* 本地 64 条事件环形队列 */
+/* 本地 64 条事件环形队列 (支持 0x22 缓存拉取与 0x21 主动推送独立双游标) */
 static APP_FSR_Event_t s_evt_ring[APP_FSR_EVENT_QUEUE_SIZE];
-static uint8_t         s_evt_head        = 0u;
-static uint8_t         s_evt_tail        = 0u;
-static uint8_t         s_evt_count       = 0u;
-static uint8_t         s_evt_drop_cnt    = 0u;
-static uint16_t        s_report_deadzone = APP_FSR_DEFAULT_DEADZONE;
-static uint16_t        s_last_reported[APP_FSR_CH_COUNT];
+static uint8_t s_evt_head         = 0u;
+static uint8_t s_evt_tail         = 0u;
+static uint8_t s_evt_count        = 0u;
+static uint8_t s_evt_push_tail    = 0u;
+static uint8_t s_evt_push_cnt     = 0u;
+static uint8_t s_evt_drop_cnt     = 0u;
+static bool s_evt_enable          = false; /* 默认关闭上报与缓存，待 0x20 mode=1 开启 */
+static uint16_t s_report_deadzone = APP_FSR_DEFAULT_DEADZONE;
+static uint16_t s_last_reported[APP_FSR_CH_COUNT];
 
 /* 内部任务声明 */
 static void APP_FSR_Task(void *pvParameters);
@@ -156,10 +163,10 @@ static uint16_t Fsr_LookupForceG(uint32_t g_us, const Fsr_CurvePoint_t *lut, uin
     }
 
     /* 2. 超出表尾按末段斜率线性外推并饱和限幅 */
-    uint8_t  last = (uint8_t)(count - 1u);
-    uint32_t dg   = lut[last].g_us - lut[last - 1u].g_us;
-    uint32_t df   = (uint32_t)(lut[last].force_g - lut[last - 1u].force_g);
-    uint32_t f    = (uint32_t)lut[last].force_g;
+    uint8_t last = (uint8_t)(count - 1u);
+    uint32_t dg  = lut[last].g_us - lut[last - 1u].g_us;
+    uint32_t df  = (uint32_t)(lut[last].force_g - lut[last - 1u].force_g);
+    uint32_t f   = (uint32_t)lut[last].force_g;
     if (dg > 0u) {
         f += ((g_us - lut[last].g_us) * df) / dg;
     }
@@ -190,11 +197,13 @@ static uint16_t Fsr_ResOhmToForceG(uint8_t sensor_type, uint32_t res_ohm)
  * @brief  向 64 条本地环形事件队列推入一条压感变化事件 (满则丢弃并累加 drop_cnt)
  * @param  zone_id          : 光区 / 通道号 (0 ~ 9)
  * @param  pressure_permille: 归一化压力值 (0 ~ 1000)
- * @param  center_led       : 对应中心灯珠编号
  * @retval 无
  */
-static void Fsr_PushEvent(uint8_t zone_id, uint16_t pressure_permille, uint8_t center_led)
+static void Fsr_PushEvent(uint8_t zone_id, uint16_t pressure_permille)
 {
+    uint8_t theta_deg = (zone_id < SPHERE_ZONES) ? g_zone_coords_deg[zone_id].theta_deg : 0u;
+    uint16_t phi_deg  = (zone_id < SPHERE_ZONES) ? g_zone_coords_deg[zone_id].phi_deg : 0u;
+
     taskENTER_CRITICAL();
     if (s_evt_count >= APP_FSR_EVENT_QUEUE_SIZE) {
         if (s_evt_drop_cnt < 255u) {
@@ -203,10 +212,12 @@ static void Fsr_PushEvent(uint8_t zone_id, uint16_t pressure_permille, uint8_t c
     } else {
         s_evt_ring[s_evt_head].timestamp_ms      = HAL_GetTick();
         s_evt_ring[s_evt_head].zone_id           = zone_id;
-        s_evt_ring[s_evt_head].center_led        = center_led;
+        s_evt_ring[s_evt_head].theta_deg         = theta_deg;
+        s_evt_ring[s_evt_head].phi_deg           = phi_deg;
         s_evt_ring[s_evt_head].pressure_permille = pressure_permille;
-        s_evt_head = (uint8_t)((s_evt_head + 1u) % APP_FSR_EVENT_QUEUE_SIZE);
+        s_evt_head                               = (uint8_t)((s_evt_head + 1u) % APP_FSR_EVENT_QUEUE_SIZE);
         s_evt_count++;
+        s_evt_push_cnt++;
     }
     taskEXIT_CRITICAL();
 }
@@ -219,9 +230,9 @@ static void Fsr_PushEvent(uint8_t zone_id, uint16_t pressure_permille, uint8_t c
 static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
 {
 #if APP_CFG_ENABLE_DEBUG_WATCH
-    uint8_t  max_ch     = 0u;
-    uint16_t max_force  = 0u;
-    uint16_t max_norm   = 0u;
+    uint8_t max_ch     = 0u;
+    uint16_t max_force = 0u;
+    uint16_t max_norm  = 0u;
 #endif
 
     uint16_t local_force[APP_FSR_CH_COUNT];
@@ -229,38 +240,29 @@ static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
 
     for (uint8_t ch = 0u; ch < APP_FSR_CH_COUNT; ch++) {
         const APP_FSR_ChConfig_t *cfg = &g_fsr_cfg[ch];
-        uint16_t adc = avg_adc[ch];
-        uint32_t res = FSR_RES_OPEN_OHM;
-        uint16_t f_g = 0u;
-        uint16_t n_p = 0u;
+        uint16_t adc                  = avg_adc[ch];
+        uint32_t res                  = FSR_RES_OPEN_OHM;
+        uint16_t f_g                  = 0u;
+        uint16_t n_p                  = 0u;
 
         /* 1. 静态零点死区过滤 (滤除开路与微弱噪声抖动) */
         if (adc > (uint16_t)(cfg->adc_min + FSR_ADC_NOISE_FLOOR)) {
             res = Fsr_AdcToResOhm(adc);
 
-            if (cfg->sensor_type == (uint8_t)APP_FSR_TYPE_LINEAR) {
-                /* 纯线性模式：直接按 (adc - adc_min) / (adc_max - adc_min) 映射 */
-                uint16_t span = (cfg->adc_max > cfg->adc_min) ? (uint16_t)(cfg->adc_max - cfg->adc_min) : 1u;
-                uint32_t num  = (uint32_t)(adc - cfg->adc_min) * (uint32_t)cfg->curve_k;
-                uint32_t val  = num / (uint32_t)span;
-                n_p = (uint16_t)((val > APP_FSR_NORM_MAX) ? APP_FSR_NORM_MAX : val);
-                f_g = (uint16_t)(((uint32_t)n_p * (uint32_t)cfg->force_max_g) / APP_FSR_NORM_MAX);
-            } else {
-                /* 规格书物理曲线模式：先用真实电压反算绝对克数，再减去静态零点预紧克数 */
-                uint16_t f_abs = Fsr_ResOhmToForceG(cfg->sensor_type, res);
-                uint16_t f_z   = 0u;
-                if (cfg->adc_min > FSR_ADC_NOISE_FLOOR) {
-                    f_z = Fsr_ResOhmToForceG(cfg->sensor_type, Fsr_AdcToResOhm(cfg->adc_min));
-                }
-
-                uint32_t f_net = (f_abs > f_z) ? (uint32_t)(f_abs - f_z) : 0u;
-                f_net = (f_net * (uint32_t)cfg->curve_k) / 1000u;
-                f_g   = (uint16_t)((f_net > FSR_FORCE_MAX_CLAMP_G) ? FSR_FORCE_MAX_CLAMP_G : f_net);
-
-                uint16_t f_max = (cfg->force_max_g > 0u) ? cfg->force_max_g : APP_FSR_DEFAULT_FORCE_MAX_G;
-                uint32_t val   = ((uint32_t)f_g * APP_FSR_NORM_MAX) / (uint32_t)f_max;
-                n_p = (uint16_t)((val > APP_FSR_NORM_MAX) ? APP_FSR_NORM_MAX : val);
+            /* 规格书物理曲线模式：先用真实电压反算绝对克数，再减去静态零点预紧克数 */
+            uint16_t f_abs = Fsr_ResOhmToForceG(cfg->sensor_type, res);
+            uint16_t f_z   = 0u;
+            if (cfg->adc_min > FSR_ADC_NOISE_FLOOR) {
+                f_z = Fsr_ResOhmToForceG(cfg->sensor_type, Fsr_AdcToResOhm(cfg->adc_min));
             }
+
+            uint32_t f_net = (f_abs > f_z) ? (uint32_t)(f_abs - f_z) : 0u;
+            f_net          = (f_net * (uint32_t)cfg->curve_k) / 1000u;
+            f_g            = (uint16_t)((f_net > FSR_FORCE_MAX_CLAMP_G) ? FSR_FORCE_MAX_CLAMP_G : f_net);
+
+            uint16_t f_max = (cfg->force_max_g > 0u) ? cfg->force_max_g : APP_FSR_DEFAULT_FORCE_MAX_G;
+            uint32_t val   = ((uint32_t)f_g * APP_FSR_NORM_MAX) / (uint32_t)f_max;
+            n_p            = (uint16_t)((val > APP_FSR_NORM_MAX) ? APP_FSR_NORM_MAX : val);
         }
 
         local_force[ch] = f_g;
@@ -268,7 +270,7 @@ static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
 
 #if APP_CFG_ENABLE_DEBUG_WATCH
         /* 2. 更新 Keil Debug 观测结构 */
-        uint16_t mv = (uint16_t)(((uint32_t)adc * BSP_FSR_VREF_MV) / BSP_FSR_ADC_MAX_RAW);
+        uint16_t mv                   = (uint16_t)(((uint32_t)adc * BSP_FSR_VREF_MV) / BSP_FSR_ADC_MAX_RAW);
         g_fsr_debug.adc_raw[ch]       = adc;
         g_fsr_debug.adc_zero[ch]      = cfg->adc_min;
         g_fsr_debug.voltage_mv[ch]    = mv;
@@ -284,13 +286,15 @@ static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
         }
 #endif
 
-        /* 3. 判定压感变化死区与 0<->非0 边沿，写入本地 64 条事件缓存 */
-        uint16_t prev = s_last_reported[ch];
-        uint16_t diff = (n_p >= prev) ? (uint16_t)(n_p - prev) : (uint16_t)(prev - n_p);
-        bool     edge = ((prev == 0u && n_p > 0u) || (prev > 0u && n_p == 0u));
-        if (edge || diff >= s_report_deadzone) {
-            s_last_reported[ch] = n_p;
-            Fsr_PushEvent(ch, n_p, cfg->center_led);
+        /* 3. 判定压感变化死区与 0<->非0 边沿，仅在 0x20 开启态写入本地 64 条事件缓存 */
+        if (s_evt_enable) {
+            uint16_t prev = s_last_reported[ch];
+            uint16_t diff = (n_p >= prev) ? (uint16_t)(n_p - prev) : (uint16_t)(prev - n_p);
+            bool edge     = ((prev == 0u && n_p > 0u) || (prev > 0u && n_p == 0u));
+            if (edge || diff >= s_report_deadzone) {
+                s_last_reported[ch] = n_p;
+                Fsr_PushEvent(ch, n_p);
+            }
         }
     }
 
@@ -306,9 +310,9 @@ static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
 
     /* 4. 原子更新线程安全只读快照 */
     taskENTER_CRITICAL();
-    memcpy(s_snapshot.adc_raw,       avg_adc,     sizeof(s_snapshot.adc_raw));
-    memcpy(s_snapshot.force_g,       local_force, sizeof(s_snapshot.force_g));
-    memcpy(s_snapshot.norm_permille, local_norm,  sizeof(s_snapshot.norm_permille));
+    memcpy(s_snapshot.adc_raw, avg_adc, sizeof(s_snapshot.adc_raw));
+    memcpy(s_snapshot.force_g, local_force, sizeof(s_snapshot.force_g));
+    memcpy(s_snapshot.norm_permille, local_norm, sizeof(s_snapshot.norm_permille));
     s_snapshot.frame_cnt = s_scan_frame_cnt;
     taskEXIT_CRITICAL();
 }
@@ -325,29 +329,43 @@ static void Fsr_ProcessFrame(const uint16_t avg_adc[APP_FSR_CH_COUNT])
 void APP_FSR_Init(void)
 {
 #if APP_CFG_ENABLE_DEBUG_WATCH
-    memset(&g_fsr_debug,    0, sizeof(g_fsr_debug));
+    memset(&g_fsr_debug, 0, sizeof(g_fsr_debug));
 #endif
-    memset(&s_snapshot,     0, sizeof(s_snapshot));
-    memset(s_evt_ring,      0, sizeof(s_evt_ring));
+    memset(&s_snapshot, 0, sizeof(s_snapshot));
+    memset(s_evt_ring, 0, sizeof(s_evt_ring));
     memset(s_last_reported, 0, sizeof(s_last_reported));
     s_scan_frame_cnt = 0u;
 
+#if PLUG_ENABLE_STORAGE
+    /* 从 Flash 持久化配置恢复 10 路光区参数；若未标定静态零点则上电自动去皮 */
+    bool has_saved_zero = false;
+    for (uint8_t ch = 0u; ch < APP_FSR_CH_COUNT; ch++) {
+        g_fsr_cfg[ch] = app_data.zone_cfg[ch];
+        if (g_fsr_cfg[ch].adc_min > 0u) {
+            has_saved_zero = true;
+        }
+    }
+    g_fsr_tare_cmd = has_saved_zero ? 0u : 1u;
+#else
     /* 初始化 10 路默认配置：ch 0~6 默认大圆片 RP-C30-ST，ch 7~9 默认短尾褐片 RF-C18.3-ST */
     for (uint8_t ch = 0u; ch < APP_FSR_CH_COUNT; ch++) {
         g_fsr_cfg[ch].sensor_type = (ch < 7u) ? (uint8_t)APP_FSR_TYPE_RPC30 : (uint8_t)APP_FSR_TYPE_RFC18;
-        g_fsr_cfg[ch].center_led  = g_zone_center_led[ch]; /* 与 gen_sphere_lut.py 球面几何模型自动对齐 */
+        g_fsr_cfg[ch].reserved    = 0u;
         g_fsr_cfg[ch].adc_min     = 0u;
-        g_fsr_cfg[ch].adc_max     = (ch < 7u) ? 3000u : 3785u;
         g_fsr_cfg[ch].force_max_g = APP_FSR_DEFAULT_FORCE_MAX_G;
         g_fsr_cfg[ch].curve_k     = (ch < 7u) ? APP_FSR_DEFAULT_CURVE_K_RPC30 : APP_FSR_DEFAULT_CURVE_K_RFC18;
     }
+    g_fsr_tare_cmd = 1u; /* 上电启动后自动执行一次 10 路静态归零去皮 */
+#endif
 
     s_evt_head        = 0u;
     s_evt_tail        = 0u;
     s_evt_count       = 0u;
+    s_evt_push_tail   = 0u;
+    s_evt_push_cnt    = 0u;
     s_evt_drop_cnt    = 0u;
+    s_evt_enable      = false;
     s_report_deadzone = APP_FSR_DEFAULT_DEADZONE;
-    g_fsr_tare_cmd    = 1u; /* 上电启动后自动执行一次 10 路静态归零去皮 */
 
     xTaskCreate(APP_FSR_Task,
                 "APP_FSR",
@@ -398,7 +416,23 @@ void APP_FSR_SetReportDeadzone(uint16_t deadzone_permille)
 }
 
 /**
- * @brief  从本地 64 条环形缓存中批量读取压感变化事件
+ * @brief  开关压感变化事件采集 (对应协议 0x20)
+ * @param  enable: true-开启采集写入缓存; false-暂停写入缓存
+ * @retval 无
+ */
+void APP_FSR_SetEventEnable(bool enable)
+{
+    taskENTER_CRITICAL();
+    if (enable && !s_evt_enable) {
+        /* 由关闭切为开启时对齐当前基准值，避免瞬间误报历史静态差值 */
+        memcpy(s_last_reported, s_snapshot.norm_permille, sizeof(s_last_reported));
+    }
+    s_evt_enable = enable;
+    taskEXIT_CRITICAL();
+}
+
+/**
+ * @brief  从本地 64 条环形缓存中批量读取压感变化事件 (供 0x22 拉取接口使用)
  * @param  out_buf   : 输出事件数组指针
  * @param  max_cnt   : 本次最多读取条数
  * @param  clear_read: true-读取后弹出; false-仅预览不清除
@@ -416,15 +450,50 @@ uint8_t APP_FSR_EventReadBatch(APP_FSR_Event_t *out_buf, uint8_t max_cnt, bool c
     uint8_t idx = s_evt_tail;
     while (read_cnt < max_cnt && read_cnt < s_evt_count) {
         out_buf[read_cnt] = s_evt_ring[idx];
-        idx = (uint8_t)((idx + 1u) % APP_FSR_EVENT_QUEUE_SIZE);
+        idx               = (uint8_t)((idx + 1u) % APP_FSR_EVENT_QUEUE_SIZE);
         read_cnt++;
     }
     if (clear_read && read_cnt > 0u) {
         s_evt_tail  = idx;
         s_evt_count = (uint8_t)(s_evt_count - read_cnt);
+        if (s_evt_push_cnt > s_evt_count) {
+            /* 推送游标若落在已弹出区间，同步追齐到新队尾 */
+            s_evt_push_tail = s_evt_tail;
+            s_evt_push_cnt  = s_evt_count;
+        }
         if (s_evt_count == 0u) {
             s_evt_drop_cnt = 0u;
         }
+    }
+    taskEXIT_CRITICAL();
+
+    return read_cnt;
+}
+
+/**
+ * @brief  独立游标读取尚未主动推送的新压感事件 (供 0x21 推送使用，不影响 0x22 本地缓存)
+ * @param  out_buf: 输出事件数组指针
+ * @param  max_cnt: 本次最多读取条数
+ * @retval 实际读取到的待推送事件条数
+ */
+uint8_t APP_FSR_EventReadForPush(APP_FSR_Event_t *out_buf, uint8_t max_cnt)
+{
+    if (out_buf == NULL || max_cnt == 0u) {
+        return 0u;
+    }
+
+    uint8_t read_cnt = 0u;
+
+    taskENTER_CRITICAL();
+    uint8_t idx = s_evt_push_tail;
+    while (read_cnt < max_cnt && read_cnt < s_evt_push_cnt) {
+        out_buf[read_cnt] = s_evt_ring[idx];
+        idx               = (uint8_t)((idx + 1u) % APP_FSR_EVENT_QUEUE_SIZE);
+        read_cnt++;
+    }
+    if (read_cnt > 0u) {
+        s_evt_push_tail = idx;
+        s_evt_push_cnt  = (uint8_t)(s_evt_push_cnt - read_cnt);
     }
     taskEXIT_CRITICAL();
 
@@ -467,10 +536,12 @@ uint8_t APP_FSR_GetDropCount(void)
 void APP_FSR_ClearEvents(void)
 {
     taskENTER_CRITICAL();
-    s_evt_head     = 0u;
-    s_evt_tail     = 0u;
-    s_evt_count    = 0u;
-    s_evt_drop_cnt = 0u;
+    s_evt_head      = 0u;
+    s_evt_tail      = 0u;
+    s_evt_count     = 0u;
+    s_evt_push_tail = 0u;
+    s_evt_push_cnt  = 0u;
+    s_evt_drop_cnt  = 0u;
     taskEXIT_CRITICAL();
 }
 
@@ -487,17 +558,17 @@ static void APP_FSR_Task(void *pvParameters)
 {
     (void)pvParameters;
 
-    uint8_t  cur_ch       = 0u;
-    uint8_t  sweep_idx    = 0u;
-    bool     tare_active  = false;
-    uint8_t  tare_sweeps  = 0u;
+    uint8_t cur_ch      = 0u;
+    uint8_t sweep_idx   = 0u;
+    bool tare_active    = false;
+    uint8_t tare_sweeps = 0u;
     uint32_t sum_adc[APP_FSR_CH_COUNT];
     uint16_t frame_adc[APP_FSR_CH_COUNT];
     uint32_t tare_sum[APP_FSR_CH_COUNT];
 
-    memset(sum_adc,   0, sizeof(sum_adc));
+    memset(sum_adc, 0, sizeof(sum_adc));
     memset(frame_adc, 0, sizeof(frame_adc));
-    memset(tare_sum,  0, sizeof(tare_sum));
+    memset(tare_sum, 0, sizeof(tare_sum));
 
     /* 预先选通通道 0，等待第一个 5ms RC 建立时间后再采通道 0 */
     (void)BSP_FSR_MuxSelect(0u);

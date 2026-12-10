@@ -42,7 +42,7 @@ typedef struct {
 } APP_RgbQ8_t;
 
 /**
- * @brief 传统灯效模式 ID (严格对应规格书第 4 章 / 蓝牙协议 0x10~0x13)
+ * @brief 传统灯效模式 ID (严格对应规格书第 4 章 / 蓝牙协议 0x10~0x12)
  */
 typedef enum {
     APP_TRAD_MODE_OFF        = 0x00u, /* 熄灯待机 */
