@@ -568,12 +568,10 @@ void APP_LightEngine_Tick20ms(void)
     }
 
     /* 5. 第 4 层：流式全 Q8 逐灯珠合成 + 零频闪量化，异步提交 DMA */
-    uint8_t out_mode    = g_light_tuning.output_mode;
-    uint16_t render_cnt = (out_mode == SPHERE_OUT_FULL_150) ? SPHERE_LEDS : SPHERE_PEEK_COUNT;
-    uint16_t focus_phi  = g_zone_coords_deg[s_focus_zone].phi_deg;
-    uint8_t auto_col    = (uint8_t)((((uint32_t)focus_phi * SPHERE_COLS + 180u) / 360u) % SPHERE_COLS);
+    bool     is_peek    = (g_light_tuning.output_mode == SPHERE_OUT_PEEK_10);
+    uint16_t render_cnt = is_peek ? SPHERE_PEEK_COUNT : SPHERE_LEDS;
 
-    if (out_mode != SPHERE_OUT_FULL_150) {
+    if (is_peek) {
         BSP_WS2812_ClearAll();
     }
 
@@ -581,18 +579,15 @@ void APP_LightEngine_Tick20ms(void)
         uint16_t logic_idx;
         uint16_t phys_idx;
 
-        if (out_mode == SPHERE_OUT_FULL_150) {
-            logic_idx = k;
-            phys_idx  = APP_SphereCfg_LogicToPhys(logic_idx);
-        } else if (out_mode == SPHERE_OUT_PEEK_10) {
+        if (is_peek) {
             logic_idx = g_peek_logic_idx[k];
             if (logic_idx >= SPHERE_LEDS) {
                 logic_idx = 0u;
             }
             phys_idx = k;
         } else {
-            logic_idx = (uint16_t)auto_col * SPHERE_ROWS + k;
-            phys_idx  = k;
+            logic_idx = k;
+            phys_idx  = APP_SphereCfg_LogicToPhys(logic_idx);
         }
 
         uint8_t row = (uint8_t)(logic_idx % SPHERE_ROWS);

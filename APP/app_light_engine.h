@@ -6,7 +6,7 @@
  *          - 第 1 层：全局三状态机 (STANDBY / ACTIVE / RECOVERING)，Q8 定点防阻尼截断卡死；
  *          - 第 2 层：10 光区独立三状态机 (IDLE / ACTIVE / RECOVERING)，防过冲反转补色，支持单指/全松手余光；
  *          - 第 3 层：8 槽静态涟漪池，200ms 全局保护、追加衰减 ×1.5 (速度不变)、尾段 Smoothstep 缓出；
- *          - 第 4 层：终审钳位 -> 行亮度硬上限 -> 按 output_mode (150全串/10珠窥视/10珠跟列) 提交 DMA。
+ *          - 第 4 层：终审钳位 -> 行亮度硬上限 -> 按 output_mode (150全串/10珠窥视) 提交 DMA。
  */
 
 #ifndef __APP_LIGHT_ENGINE_H

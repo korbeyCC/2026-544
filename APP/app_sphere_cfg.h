@@ -20,11 +20,9 @@ extern "C" {
  * 1. 灯带物理输出拓扑模式 (零伪输出层，编译期/运行期实时切换)
  *    0 (SPHERE_OUT_FULL_150)  : 正式 150 颗全串输出 (接当前 10 颗并联样带时 LED0~9 天然即第 0 列)
  *    1 (SPHERE_OUT_PEEK_10)   : 10 颗样带窥视窗，将 g_peek_logic_idx[10] 输出到物理 LED0~9
- *    2 (SPHERE_OUT_AUTO_COL10): 10 颗样带自动跟列，自动切到最近受压光区所在列输出到 LED0~9
  * ============================================================================= */
 #define SPHERE_OUT_FULL_150   0u
 #define SPHERE_OUT_PEEK_10    1u
-#define SPHERE_OUT_AUTO_COL10 2u
 
 /* 默认输出模式与走线方向 (0=每列顶到底顺接, 1=奇偶列S型蛇形折返, 2=每列底到顶顺接) */
 #define SPHERE_DEFAULT_OUTPUT_MODE   SPHERE_OUT_FULL_150
@@ -89,7 +87,7 @@ typedef struct {
     uint8_t base_follow_q8;     /* 全局底色阻尼追随系数 (Q8, 默认 20) */
     uint8_t zone_follow_q8;     /* 局部泛白阻尼追随系数 (Q8, 默认 64) */
     uint8_t enable_row_cap;     /* 1=开启 1~10 行绝对亮度硬上限(默认); 0=调试临时关闭 */
-    uint8_t output_mode;        /* 0=150全串, 1=10珠窥视窗, 2=10珠自动跟列 */
+    uint8_t output_mode;        /* 0=150全串, 1=10珠窥视窗 */
     uint8_t zigzag_wiring;      /* 0=全列顶到底顺接, 1=奇偶列S型蛇形折返, 2=全列底到顶顺接 */
     uint8_t press_cancels_trad; /* 1=按压取消临时传统模式; 0=余光后恢复 */
 } APP_LightTuning_t;
