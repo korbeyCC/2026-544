@@ -114,6 +114,11 @@ ZONE_XYZ    = data["zone_xyz"]      # (10, 3)
 DIST_LUT    = data["dist_lut"]      # uint8 (10, 150)
 WEIGHT_LUT  = data["weight_lut"]    # uint8 (10, 150)
 CENTER_LEDS = data["center_leds"] if "center_leds" in data else np.argmin(DIST_LUT, axis=1)
+SEMI_AXES   = data["semi_axes_norm"] if "semi_axes_norm" in data else np.array([1.0, 1.0, 1.0], dtype=np.float64)
+_led_n_raw  = LED_XYZ / np.maximum(SEMI_AXES ** 2, 1e-6)
+LED_NORMALS = _led_n_raw / np.maximum(np.linalg.norm(_led_n_raw, axis=-1, keepdims=True), 1e-12)
+_zone_n_raw = ZONE_XYZ / np.maximum(SEMI_AXES ** 2, 1e-6)
+ZONE_NORMALS = _zone_n_raw / np.maximum(np.linalg.norm(_zone_n_raw, axis=-1, keepdims=True), 1e-12)
 
 NUM_COLS, NUM_ROWS = 15, 10
 NUM_LEDS  = DIST_LUT.shape[1]
@@ -437,9 +442,9 @@ def main():
     u_sph = np.linspace(0.0, 2.0 * np.pi, 36)
     v_sph = np.linspace(0.0, np.pi, 24)
     core_r = 0.94
-    sx = core_r * np.outer(np.cos(u_sph), np.sin(v_sph))
-    sy = core_r * np.outer(np.sin(u_sph), np.sin(v_sph))
-    sz = core_r * np.outer(np.ones_like(u_sph), np.cos(v_sph))
+    sx = core_r * SEMI_AXES[0] * np.outer(np.cos(u_sph), np.sin(v_sph))
+    sy = core_r * SEMI_AXES[1] * np.outer(np.sin(u_sph), np.sin(v_sph))
+    sz = core_r * SEMI_AXES[2] * np.outer(np.ones_like(u_sph), np.cos(v_sph))
     core_surf = ax3d.plot_surface(
         sx, sy, sz,
         color="#0f172a", alpha=0.98, shade=True,
@@ -459,7 +464,7 @@ def main():
 
     zone_texts = []
     for z in range(NUM_ZONES):
-        zx, zy, zz = ZONE_XYZ[z] * 1.15
+        zx, zy, zz = ZONE_XYZ[z] + ZONE_NORMALS[z] * 0.14
         txt = ax3d.text(
             zx, zy, zz, f"Z{z}",
             color="#38bdf8", fontsize=9, fontweight="bold",
@@ -695,7 +700,7 @@ def main():
                 math.sin(elev_r),
             ], dtype=np.float32)
 
-            led_vis = (LED_XYZ @ cam_vec) >= -0.22
+            led_vis = (LED_NORMALS @ cam_vec) >= -0.22
             rgba[~led_vis, 3] = 0.0
             sc3d.set_color(rgba)
             sc3d.set_sizes(np.where(led_vis, 95.0, 0.0))
@@ -706,7 +711,7 @@ def main():
             sc_peek.set_edgecolors(peek_ec)
             sc_peek.set_sizes(np.where(peek_vis, 160.0, 0.0))
 
-            zone_vis = (ZONE_XYZ @ cam_vec) >= -0.05
+            zone_vis = (ZONE_NORMALS @ cam_vec) >= -0.05
             for z, txt in enumerate(zone_texts):
                 txt.set_visible(bool(zone_vis[z]))
                 txt.set_color("#fde047" if (engine.view_mode != "render" and z == engine.selected_zone) else "#38bdf8")
