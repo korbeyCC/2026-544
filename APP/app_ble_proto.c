@@ -123,43 +123,43 @@ static void Ble_SendBootAtProbe(void)
 #endif /* APP_CFG_ENABLE_DEBUG_WATCH */
 
 /* =============================================================================
- * 3. 小端编解码与通用上行组帧发送工具
+ * 3. 大端编解码与通用上行组帧发送工具 (全协议统一 Big-Endian，高字节在前)
  * ============================================================================= */
 
 /**
- * @brief  从字节缓冲区按小端序读取 16 位无符号整数
+ * @brief  从字节缓冲区按大端序读取 16 位无符号整数 (高字节在前)
  * @param  p: 源字节指针 (至少 2 字节)
  * @retval 读取到的 uint16_t 值
  */
-static uint16_t Ble_ReadU16LE(const uint8_t *p)
+static uint16_t Ble_ReadU16BE(const uint8_t *p)
 {
-    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+    return (uint16_t)(((uint16_t)p[0] << 8) | (uint16_t)p[1]);
 }
 
 /**
- * @brief  向字节缓冲区按小端序写入 16 位无符号整数
+ * @brief  向字节缓冲区按大端序写入 16 位无符号整数 (高字节在前)
  * @param  p  : 目标字节指针 (至少 2 字节)
  * @param  val: 待写入的 uint16_t 值
  * @retval 无
  */
-static void Ble_WriteU16LE(uint8_t *p, uint16_t val)
+static void Ble_WriteU16BE(uint8_t *p, uint16_t val)
 {
-    p[0] = (uint8_t)(val & 0xFFu);
-    p[1] = (uint8_t)((val >> 8) & 0xFFu);
+    p[0] = (uint8_t)((val >> 8) & 0xFFu);
+    p[1] = (uint8_t)(val & 0xFFu);
 }
 
 /**
- * @brief  向字节缓冲区按小端序写入 32 位无符号整数
+ * @brief  向字节缓冲区按大端序写入 32 位无符号整数 (高字节在前)
  * @param  p  : 目标字节指针 (至少 4 字节)
  * @param  val: 待写入的 uint32_t 值
  * @retval 无
  */
-static void Ble_WriteU32LE(uint8_t *p, uint32_t val)
+static void Ble_WriteU32BE(uint8_t *p, uint32_t val)
 {
-    p[0] = (uint8_t)(val & 0xFFu);
-    p[1] = (uint8_t)((val >> 8) & 0xFFu);
-    p[2] = (uint8_t)((val >> 16) & 0xFFu);
-    p[3] = (uint8_t)((val >> 24) & 0xFFu);
+    p[0] = (uint8_t)((val >> 24) & 0xFFu);
+    p[1] = (uint8_t)((val >> 16) & 0xFFu);
+    p[2] = (uint8_t)((val >> 8) & 0xFFu);
+    p[3] = (uint8_t)(val & 0xFFu);
 }
 
 /**
@@ -187,7 +187,7 @@ static bool Ble_SendFrame(uint8_t seq, uint8_t cmd, const uint8_t *payload, uint
     }
 
     uint16_t crc = CRC16_Modbus(&s_tx_frame[2], (uint16_t)(3u + (uint16_t)len));
-    Ble_WriteU16LE(&s_tx_frame[5u + len], crc);
+    Ble_WriteU16BE(&s_tx_frame[5u + len], crc);
 
     bool ok = BSP_BLE_Send(s_tx_frame,
                            (uint16_t)(BLE_PROTO_FRAME_OVERHEAD + (uint16_t)len),
@@ -247,11 +247,11 @@ static bool Ble_SendEventPacket(uint8_t seq, uint8_t cmd,
 
     for (uint8_t i = 0u; i < item_cnt; i++) {
         uint8_t *p = &body[3u + (uint16_t)i * 10u];
-        Ble_WriteU32LE(&p[0], events[i].timestamp_ms);
+        Ble_WriteU32BE(&p[0], events[i].timestamp_ms);
         p[4] = events[i].zone_id;
         p[5] = events[i].theta_deg;
-        Ble_WriteU16LE(&p[6], events[i].phi_deg);
-        Ble_WriteU16LE(&p[8], events[i].pressure_permille);
+        Ble_WriteU16BE(&p[6], events[i].phi_deg);
+        Ble_WriteU16BE(&p[8], events[i].pressure_permille);
     }
 
     return Ble_SendFrame(seq, cmd, body, (uint8_t)(3u + item_cnt * 10u));
@@ -279,7 +279,7 @@ static void Ble_HandleGetDevInfo(uint8_t seq, uint8_t len)
     body[1] = APP_FW_VER_MINOR;
     memcpy(&body[2], (const uint8_t *)UID_BASE, 12u); /* 96-bit MCU 全球唯一 ID */
     body[14] = SPHERE_ZONES;
-    Ble_WriteU16LE(&body[15], SPHERE_LEDS);
+    Ble_WriteU16BE(&body[15], SPHERE_LEDS);
 
     (void)Ble_SendFrame(seq, (uint8_t)BLE_CMD_GET_DEV_INFO, body, (uint8_t)sizeof(body));
 }
@@ -305,10 +305,10 @@ static void Ble_HandleGetBattInfo(uint8_t seq, uint8_t len)
     body[1] = info.soc_pct;
     body[2] = info.chg_state;
     body[3] = info.typec_role;
-    Ble_WriteU16LE(&body[4],  info.vbat_mv);
-    Ble_WriteU16LE(&body[6],  info.vout_mv);
-    Ble_WriteU16LE(&body[8],  info.ichg_ma);
-    Ble_WriteU16LE(&body[10], info.ntc_mv);
+    Ble_WriteU16BE(&body[4],  info.vbat_mv);
+    Ble_WriteU16BE(&body[6],  info.vout_mv);
+    Ble_WriteU16BE(&body[8],  info.ichg_ma);
+    Ble_WriteU16BE(&body[10], info.ntc_mv);
 
     (void)Ble_SendFrame(seq, (uint8_t)BLE_CMD_GET_BATT_INFO, body, (uint8_t)sizeof(body));
 }
@@ -329,7 +329,7 @@ static void Ble_HandleSetSolid(uint8_t seq, const uint8_t *p, uint8_t len)
 
     APP_Rgb8_t color    = {p[0], p[1], p[2]};
     uint8_t bri_pct     = p[3];
-    uint16_t duration_s = Ble_ReadU16LE(&p[4]);
+    uint16_t duration_s = Ble_ReadU16BE(&p[4]);
 
     APP_LightEngine_SetSolid(color, bri_pct, duration_s);
     Ble_SendAck(seq, (uint8_t)BLE_CMD_SET_SOLID, BLE_STATUS_OK);
@@ -351,8 +351,8 @@ static void Ble_HandleSetBreath(uint8_t seq, const uint8_t *p, uint8_t len)
 
     uint8_t bri_min    = p[3];
     uint8_t bri_max    = p[4];
-    uint16_t period_ms = Ble_ReadU16LE(&p[5]);
-    uint16_t dur_s     = Ble_ReadU16LE(&p[7]);
+    uint16_t period_ms = Ble_ReadU16BE(&p[5]);
+    uint16_t dur_s     = Ble_ReadU16BE(&p[7]);
 
     if (bri_min > 100u || bri_max > 100u || bri_min > bri_max ||
         period_ms < 500u || period_ms > 20000u) {
@@ -382,8 +382,8 @@ static void Ble_HandleSetMulti(uint8_t seq, const uint8_t *p, uint8_t len)
     uint8_t count    = p[0];
     uint8_t sub_mode = p[1];
     uint8_t bri_pct  = p[2];
-    uint16_t step_ms = Ble_ReadU16LE(&p[3]);
-    uint16_t dur_s   = Ble_ReadU16LE(&p[5]);
+    uint16_t step_ms = Ble_ReadU16BE(&p[3]);
+    uint16_t dur_s   = Ble_ReadU16BE(&p[5]);
 
     if (count < 2u || count > APP_TRAD_MAX_COLORS ||
         len != (uint8_t)(7u + count * 3u) ||
@@ -418,8 +418,8 @@ static void Ble_HandleCfgReport(uint8_t seq, const uint8_t *p, uint8_t len)
     }
 
     uint8_t mode         = p[0];
-    uint16_t deadzone    = Ble_ReadU16LE(&p[1]);
-    uint16_t interval_ms = Ble_ReadU16LE(&p[3]);
+    uint16_t deadzone    = Ble_ReadU16BE(&p[1]);
+    uint16_t interval_ms = Ble_ReadU16BE(&p[3]);
 
     if (mode > 1u || deadzone < 1u || deadzone > 500u) {
         Ble_SendAck(seq, (uint8_t)BLE_CMD_CFG_REPORT, BLE_STATUS_ERR_PARAM);
@@ -492,8 +492,8 @@ static void Ble_HandleGetSnapshot(uint8_t seq, uint8_t len)
     body[0] = APP_FSR_CH_COUNT;
     for (uint8_t i = 0u; i < APP_FSR_CH_COUNT; i++) {
         uint8_t *dst = &body[1u + i * 4u];
-        Ble_WriteU16LE(&dst[0], snap.norm_permille[i]);
-        Ble_WriteU16LE(&dst[2], snap.adc_raw[i]);
+        Ble_WriteU16BE(&dst[0], snap.norm_permille[i]);
+        Ble_WriteU16BE(&dst[2], snap.adc_raw[i]);
     }
 
     (void)Ble_SendFrame(seq, (uint8_t)BLE_CMD_GET_SNAPSHOT, body, (uint8_t)sizeof(body));
@@ -530,9 +530,9 @@ static void Ble_HandleZoneCfg(uint8_t seq, const uint8_t *p, uint8_t len)
         uint8_t body[8];
         body[0] = zone_id;
         body[1] = cfg.sensor_type;
-        Ble_WriteU16LE(&body[2], cfg.adc_min);
-        Ble_WriteU16LE(&body[4], cfg.force_max_g);
-        Ble_WriteU16LE(&body[6], cfg.curve_k);
+        Ble_WriteU16BE(&body[2], cfg.adc_min);
+        Ble_WriteU16BE(&body[4], cfg.force_max_g);
+        Ble_WriteU16BE(&body[6], cfg.curve_k);
         (void)Ble_SendFrame(seq, (uint8_t)BLE_CMD_ZONE_CFG, body, (uint8_t)sizeof(body));
     } else if (op == 1u) {
         /* 写入指定光区到 RAM */
@@ -542,9 +542,9 @@ static void Ble_HandleZoneCfg(uint8_t seq, const uint8_t *p, uint8_t len)
         }
         uint8_t zone_id      = p[1];
         uint8_t sensor_type  = p[2];
-        uint16_t adc_min     = Ble_ReadU16LE(&p[3]);
-        uint16_t force_max_g = Ble_ReadU16LE(&p[5]);
-        uint16_t curve_k     = Ble_ReadU16LE(&p[7]);
+        uint16_t adc_min     = Ble_ReadU16BE(&p[3]);
+        uint16_t force_max_g = Ble_ReadU16BE(&p[5]);
+        uint16_t curve_k     = Ble_ReadU16BE(&p[7]);
 
         if (sensor_type > (uint8_t)APP_FSR_TYPE_RFC18 ||
             adc_min > 4000u ||
@@ -608,7 +608,7 @@ static void Ble_HandleLightTuning(uint8_t seq, const uint8_t *p, uint8_t len)
 
         uint8_t body[10];
         for (uint8_t i = 0u; i < 5u; i++) {
-            Ble_WriteU16LE(&body[i * 2u], vals[i]);
+            Ble_WriteU16BE(&body[i * 2u], vals[i]);
         }
         (void)Ble_SendFrame(seq, (uint8_t)BLE_CMD_LIGHT_TUNING, body, (uint8_t)sizeof(body));
     } else if (op == 1u) {
@@ -616,11 +616,11 @@ static void Ble_HandleLightTuning(uint8_t seq, const uint8_t *p, uint8_t len)
             Ble_SendAck(seq, (uint8_t)BLE_CMD_LIGHT_TUNING, BLE_STATUS_ERR_PARAM);
             return;
         }
-        uint16_t press_th  = Ble_ReadU16LE(&p[1]);
-        uint16_t delta_th  = Ble_ReadU16LE(&p[3]);
-        uint16_t unlock_pm = Ble_ReadU16LE(&p[5]);
-        uint16_t guard_ms  = Ble_ReadU16LE(&p[7]);
-        uint16_t whiten_pm = Ble_ReadU16LE(&p[9]);
+        uint16_t press_th  = Ble_ReadU16BE(&p[1]);
+        uint16_t delta_th  = Ble_ReadU16BE(&p[3]);
+        uint16_t unlock_pm = Ble_ReadU16BE(&p[5]);
+        uint16_t guard_ms  = Ble_ReadU16BE(&p[7]);
+        uint16_t whiten_pm = Ble_ReadU16BE(&p[9]);
 
         if (press_th < 1u || press_th > 500u ||
             delta_th < 1u || delta_th > 500u ||
@@ -855,7 +855,7 @@ static void Ble_ParseRingBuffer(RingBuf_t *rb)
         s_partial_waiting = false;
         (void)RingBuf_Peek(rb, 0u, s_rx_frame, total_len);
         uint16_t calc_crc = CRC16_Modbus(&s_rx_frame[2], (uint16_t)(3u + (uint16_t)payload_len));
-        uint16_t recv_crc = Ble_ReadU16LE(&s_rx_frame[5u + payload_len]);
+        uint16_t recv_crc = Ble_ReadU16BE(&s_rx_frame[5u + payload_len]);
 
         if (calc_crc != recv_crc) {
 #if APP_CFG_ENABLE_DEBUG_WATCH
