@@ -60,7 +60,7 @@ extern UART_HandleTypeDef huart1;
  * ----------------------------------------------------------------------------- */
 #define APP_CFG_STARTUP_DELAY_MS     100u /* 上电外设稳定延时 (ms) */
 #define APP_CFG_DATA_CHECK_PERIOD_MS 200u /* Flash 脏标记轮询周期 (ms) */
-#define APP_CFG_PROCESS_PERIOD_MS    20u  /* 主渲染/业务周期 (20ms = 50Hz) */
+#define APP_CFG_PROCESS_PERIOD_MS    10u  /* 主渲染/业务周期 (10ms = 100Hz) */
 #define APP_CFG_FSR_SCAN_PERIOD_MS   5u   /* 压感单通道切换稳态节拍 (5ms/路) */
 #define APP_CFG_BATT_POLL_PERIOD_MS  500u /* SW6106 电池与充电状态轮询周期 (ms) */
 

@@ -26,15 +26,15 @@ extern "C" {
 #define SPHERE_OUT_PEEK_10    1u
 #define SPHERE_OUT_AUTO_COL10 2u
 
-/* 默认输出模式与走线方向 (0=每列从上到下顺接, 1=奇偶列 Z 字蛇形折返) */
+/* 默认输出模式与走线方向 (0=每列顶到底顺接, 1=奇偶列S型蛇形折返, 2=每列底到顶顺接) */
 #define SPHERE_DEFAULT_OUTPUT_MODE   SPHERE_OUT_FULL_150
-#define SPHERE_DEFAULT_ZIGZAG_WIRING 0u
+#define SPHERE_DEFAULT_ZIGZAG_WIRING 2u
 #define SPHERE_PEEK_COUNT            10u
 
 /* =============================================================================
  * 2. 渲染节拍与交互规则默认常量 (1:1 对齐 Tools/sim_sphere.py)
  * ============================================================================= */
-#define SPHERE_RENDER_DT_MS     20u  /* 50Hz 渲染帧间隔 (ms) */
+#define SPHERE_RENDER_DT_MS     10u  /* 100Hz 渲染帧间隔 (ms) */
 #define SPHERE_PRESS_ACTIVE_TH  20u  /* 0.020 (20‰)，超过此值判定按下 */
 #define SPHERE_RIPPLE_DELTA_TH  20u  /* 0.020 (20‰)，加压增量超过此值申请新涟漪 */
 #define SPHERE_UNLOCK_REMAIN_PM 300u /* 较深度基线减少 70% (剩 300‰) 解除单路锁定 */
@@ -90,7 +90,7 @@ typedef struct {
     uint8_t zone_follow_q8;     /* 局部泛白阻尼追随系数 (Q8, 默认 64) */
     uint8_t enable_row_cap;     /* 1=开启 1~10 行绝对亮度硬上限(默认); 0=调试临时关闭 */
     uint8_t output_mode;        /* 0=150全串, 1=10珠窥视窗, 2=10珠自动跟列 */
-    uint8_t zigzag_wiring;      /* 0=全列顺接, 1=奇偶列 Z 字蛇形折返 */
+    uint8_t zigzag_wiring;      /* 0=全列顶到底顺接, 1=奇偶列S型蛇形折返, 2=全列底到顶顺接 */
     uint8_t press_cancels_trad; /* 1=按压取消临时传统模式; 0=余光后恢复 */
 } APP_LightTuning_t;
 

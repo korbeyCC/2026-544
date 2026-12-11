@@ -17,7 +17,7 @@ static void APP_Process_Task(void *pvParameters);
  * 硬件联调期灯带测试逻辑 (统一受 APP_CFG_TEST_LED_MODE 隔离)
  * ============================================================================= */
 #if (APP_CFG_TEST_LED_MODE == 1u)
-#define APP_CHASE_LED_COUNT 10u /* 实测当前测试样带单列 10 颗串联，全串时改 BSP_WS2812_LED_COUNT */
+#define APP_CHASE_LED_COUNT BSP_WS2812_LED_COUNT /* 与底层物理灯珠总数保持一致 (150 颗) */
 #define APP_CHASE_STEP_MS 100u  /* 每 100ms 走 1 颗灯珠 (自适应 50Hz / 100Hz 周期) */
 #define APP_CHASE_STEP_TICKS                                                                       \
     ((APP_CHASE_STEP_MS + APP_CFG_PROCESS_PERIOD_MS - 1u) / APP_CFG_PROCESS_PERIOD_MS)
