@@ -71,13 +71,13 @@ ZONE_FOLLOW_ALPHA_Q8  = 64      # 局部泛白一阶阻尼追随系数 (Q8: 64/2
 # ---------- 5. 第 3 层：球面涟漪动力学（手感调参区） ----------
 RIPPLE_RADIUS_MIN     = 55.0    # 轻压目标d扩散距离 (LUT 单位, 0~255)
 RIPPLE_RADIUS_MAX     = 255.0   # 满压目标扩散距离 (255 = 球面正对侧 180°)
-RIPPLE_SPEED_MIN      = 2.8     # 轻压波速 (LUT 距离 / 20ms) —— 调小更柔和
-RIPPLE_SPEED_MAX      = 6.0     # 满压波速 (LUT 距离 / 20ms) —— 调大更有冲击感
-RIPPLE_WIDTH_MIN      = 24.0    # 轻压波峰半宽 (LUT 距离)
-RIPPLE_WIDTH_MAX      = 34.0    # 满压波峰半宽 (LUT 距离)
+RIPPLE_SPEED_MIN      = 1.4     # 轻压波速 (LUT 距离 / 20ms) —— 调小更柔和
+RIPPLE_SPEED_MAX      = 3.2     # 满压波速 (LUT 距离 / 20ms) —— 调大更有冲击感
+RIPPLE_WIDTH_MIN      = 10.0    # 轻压波峰半宽 (LUT 距离)
+RIPPLE_WIDTH_MAX      = 25.0    # 满压波峰半宽 (LUT 距离)
 RIPPLE_ENV_MIN        = 0.85    # 轻压波峰初始峰值强度 (0~1)
 RIPPLE_ENV_MAX        = 1.00    # 满压波峰初始峰值强度 (0~1)
-RIPPLE_FADE_TAIL      = 0.40    # 尾段 S 曲线缓出占比 (最后 40% 寿命丝滑淡灭，防中途戛然而止)
+RIPPLE_FADE_TAIL      = 0.80    # 尾段 S 曲线缓出占比 (最后 80% 寿命丝滑淡灭，防中途戛然而止)
 RIPPLE_LIFE_EPS       = 0.005   # 寿命低于该值回收槽位
 
 # ---------- 6. 第 4 层：行亮度硬上限 & 仿真交互 ----------

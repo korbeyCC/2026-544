@@ -59,13 +59,13 @@ extern "C" {
 /* 第 3 层：球面涟漪动力学 (Q8 距离/速度与 Q16 寿命) */
 #define SPHERE_RIPPLE_RADIUS_MIN    55u          /* 轻压目标扩散距离 (LUT 0~255) */
 #define SPHERE_RIPPLE_RADIUS_MAX    255u         /* 满压扩散至球面正对侧 180° */
-#define SPHERE_RIPPLE_SPEED_MIN_Q8  717u         /* 轻压波速 2.8 * 256 / 20ms */
-#define SPHERE_RIPPLE_SPEED_MAX_Q8  1536u        /* 满压波速 6.0 * 256 / 20ms */
-#define SPHERE_RIPPLE_WIDTH_MIN_Q8  (24u * 256u) /* 轻压波峰半宽 */
-#define SPHERE_RIPPLE_WIDTH_MAX_Q8  (34u * 256u) /* 满压波峰半宽 */
+#define SPHERE_RIPPLE_SPEED_MIN_Q8  358u         /* 轻压波速 1.4 * 256 / 20ms */
+#define SPHERE_RIPPLE_SPEED_MAX_Q8  819u         /* 满压波速 3.2 * 256 / 20ms */
+#define SPHERE_RIPPLE_WIDTH_MIN_Q8  (10u * 256u) /* 轻压波峰半宽 */
+#define SPHERE_RIPPLE_WIDTH_MAX_Q8  (25u * 256u) /* 满压波峰半宽 */
 #define SPHERE_RIPPLE_ENV_MIN_Q8    218u         /* 轻压初值 0.85 * 256 */
 #define SPHERE_RIPPLE_ENV_MAX_Q8    256u         /* 满压初值 1.00 * 256 */
-#define SPHERE_RIPPLE_FADE_TAIL_Q16 26214u       /* 最后 40% 寿命 Smoothstep 缓出 (0.40 * 65536) */
+#define SPHERE_RIPPLE_FADE_TAIL_Q16 52429u       /* 最后 80% 寿命 Smoothstep 缓出 (0.80 * 65536) */
 #define SPHERE_RIPPLE_LIFE_EPS_Q16  328u         /* 寿命 <= 0.005 (328/65536) 回收槽位 */
 
 /* 传统模式硬限制与按压打断策略 */

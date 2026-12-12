@@ -61,8 +61,8 @@ WEIGHT_MODE = "radial"  # "radial" (推荐) / "voronoi" (传统切西瓜分区)
 
 # radial 模式参数（按表面物理半径 mm 标定，等效原圆球 8° / 52°）：
 SPOT_CORE_MM  = 7.0     # 中心满亮核心半径 (mm，模拟指腹接触半径 ~7mm)
-SPOT_OUTER_MM = 45.0    # 泛白衰减归零的外缘半径 (mm，直径 ~90mm)
-SPOT_GAMMA    = 1.2     # 衰减曲线软硬（1.0 = 标准余弦；>1 更聚焦中心；<1 更饱满柔和）
+SPOT_OUTER_MM = 35.0    # 泛白衰减归零的外缘半径 (mm，直径 ~60mm)
+SPOT_GAMMA    = 1.5     # 衰减曲线软硬（1.0 = 标准余弦；>1 更聚焦中心；<1 更饱满柔和）
 
 # voronoi 模式参数（仅 WEIGHT_MODE == "voronoi" 时生效，单位 mm）：
 TRANSITION_HALF_WIDTH_MM = 15.5
