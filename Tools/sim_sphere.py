@@ -204,8 +204,10 @@ class SphereLightEngine:
         self.zone_pressure = np.zeros(NUM_ZONES, dtype=np.float32)
         self.zone_deep = np.zeros(NUM_ZONES, dtype=np.float32)
         self.zone_state = ["IDLE"] * NUM_ZONES
-        self.zone_color = np.zeros((NUM_ZONES, 3), dtype=np.float32)
-        self.zone_release_color = np.zeros((NUM_ZONES, 3), dtype=np.float32)
+        # [DESIGN] 维护各区泛白强度标量 zone_mix ∈ [0, 1] 并做顺序无关的截断累加，
+        # 彻底消除按顺序 Alpha 覆写时“消散中的邻区把仍在按压的区抹暗并在 IDLE 瞬间跳变”的问题
+        self.zone_mix = np.zeros(NUM_ZONES, dtype=np.float32)
+        self.zone_release_mix = np.zeros(NUM_ZONES, dtype=np.float32)
         self.zone_elapsed_ms = np.zeros(NUM_ZONES, dtype=np.int32)
         self.zone_total_ms = np.full(NUM_ZONES, AFTERGLOW_BASE_MS, dtype=np.int32)
 
@@ -295,8 +297,8 @@ class SphereLightEngine:
                 any_active_now = True
                 if self.zone_state[z] != "ACTIVE":
                     if self.zone_state[z] == "IDLE":
-                        # 初次按下从当前底色起步，经阻尼平滑泛白，避免首帧突跳
-                        self.zone_color[z] = curr_base.copy()
+                        # 初次按下从 0 泛白强度起步，经阻尼平滑提亮，避免首帧突跳
+                        self.zone_mix[z] = 0.0
                     self.zone_state[z] = "ACTIVE"
                     self.zone_deep[z] = p
                     self._spawn_ripple(z, p, p)
@@ -312,8 +314,8 @@ class SphereLightEngine:
             else:
                 if self.zone_state[z] == "ACTIVE":
                     self.zone_state[z] = "RECOVERING"
-                    # 锁存松手瞬间的真实泛白色，作为 2~5s 局部余光的精确起点
-                    self.zone_release_color[z] = self.zone_color[z].copy()
+                    # 锁存松手瞬间的真实泛白强度，作为 2~5s 局部余光的精确起点
+                    self.zone_release_mix[z] = float(self.zone_mix[z])
                     self.zone_elapsed_ms[z] = 0
                     self.zone_total_ms[z] = int(
                         AFTERGLOW_BASE_MS + (AFTERGLOW_EXTRA_MS / 1000.0) * self.zone_deep[z]
@@ -368,7 +370,8 @@ class SphereLightEngine:
 
         canvas = np.tile(curr_base, (NUM_LEDS, 1))
 
-        # ---------- 第 2 层：10 光区局部泛白与独立余光 ----------
+        # ---------- 第 2 层：10 光区局部泛白与独立余光（顺序无关截断累加） ----------
+        w_zone_sum = np.zeros(NUM_LEDS, dtype=np.float32)
         zone_alpha = ZONE_FOLLOW_ALPHA_Q8 / 256.0
         for z in range(NUM_ZONES):
             if self.zone_state[z] == "IDLE":
@@ -377,19 +380,20 @@ class SphereLightEngine:
                 p_norm = float(np.clip(self.zone_pressure[z] / 1000.0, 0.0, 1.0))
                 # [PITFALL] 必须钳位至 <= 1.0，防止高倍率系数导致通道过冲反转为补色
                 whiten_mix = min(1.0, p_norm * ZONE_WHITEN_COEFF)
-                target_z = curr_base + (ZONE_WHITE_TARGET - curr_base) * whiten_mix
-                self.zone_color[z] += (target_z - self.zone_color[z]) * zone_alpha
+                self.zone_mix[z] += (whiten_mix - self.zone_mix[z]) * zone_alpha
             elif self.zone_state[z] == "RECOVERING":
                 self.zone_elapsed_ms[z] += RENDER_DT_MS
                 prog = min(1.0, self.zone_elapsed_ms[z] / max(1, self.zone_total_ms[z]))
-                # 单区松手始终追随此刻实时变化的 curr_base，兼顾单指松手与全部松手
-                self.zone_color[z] = self.zone_release_color[z] * (1.0 - prog) + curr_base * prog
+                self.zone_mix[z] = self.zone_release_mix[z] * (1.0 - prog)
                 if prog >= 1.0:
+                    self.zone_mix[z] = 0.0
                     self.zone_state[z] = "IDLE"
                     continue
 
-            w = (WEIGHT_LUT[z].astype(np.float32) / 255.0)[:, None]
-            canvas = canvas * (1.0 - w) + self.zone_color[z][None, :] * w
+            w_zone_sum += (WEIGHT_LUT[z].astype(np.float32) / 255.0) * self.zone_mix[z]
+
+        w_zone_sum = np.clip(w_zone_sum, 0.0, 1.0)[:, None]
+        canvas = canvas + (ZONE_WHITE_TARGET - canvas) * w_zone_sum
 
         # ---------- 第 3 层：8 路球面涟漪波（交叉叠加 + 向 255 纯白提拉） ----------
         w_rip_sum = np.zeros(NUM_LEDS, dtype=np.float32)

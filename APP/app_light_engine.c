@@ -23,19 +23,20 @@ extern void APP_TradFx_StepQ8(APP_TradFx_t *fx, uint16_t dt_ms,
 /* =============================================================================
  * 内部常量与数据结构 (静态零动态分配)
  * ============================================================================= */
-#define ENGINE_RGB_Q8_MAX (255 * 256) /* 65280 = 255.0 (Q8) */
+#define ENGINE_RGB_Q8_MAX   (255 * 256) /* 65280 = 255.0 (Q8) */
+#define ENGINE_MIX_Q12_MAX  4096u       /* 4096 = 1.000 (第 2 层光区泛白强度 Q12) */
 
 /**
- * @brief   单路光区状态控制块 (第 2 层)
+ * @brief   单路光区状态控制块 (第 2 层，标量泛白强度 Q12 彻底消除多区顺序覆写跳变)
  */
 typedef struct {
-    uint8_t state;          /* APP_LightZoneState_t */
-    uint16_t pressure;      /* 本 100ms 周期锁存的归一化压力 (0 ~ 1000) */
-    uint16_t deep;          /* 深度基线记录值 (0 ~ 1000) */
-    APP_RgbQ8_t color_q8;   /* 当前局部颜色 (Q8 定点) */
-    APP_RgbQ8_t release_q8; /* 松手瞬间锁存的真实泛白色 Q8 (余光起点) */
-    uint16_t elapsed_ms;    /* 局部余光已过时间 (ms) */
-    uint16_t total_ms;      /* 局部余光总时长 2000 + 3 * deep (ms) */
+    uint8_t state;            /* APP_LightZoneState_t */
+    uint16_t pressure;        /* 本 100ms 周期锁存的归一化压力 (0 ~ 1000) */
+    uint16_t deep;            /* 深度基线记录值 (0 ~ 1000) */
+    uint16_t mix_q12;         /* 当前局部泛白强度 (Q12: 0 ~ 4096) */
+    uint16_t release_mix_q12; /* 松手瞬间锁存的真实泛白强度 (Q12: 余光起点) */
+    uint16_t elapsed_ms;      /* 局部余光已过时间 (ms) */
+    uint16_t total_ms;        /* 局部余光总时长 2000 + 3 * deep (ms) */
 } Engine_Zone_t;
 
 /**
@@ -192,6 +193,33 @@ static void RgbQ8FollowQ8(APP_RgbQ8_t *curr_q8, const APP_RgbQ8_t *target_q8, ui
 }
 
 /**
+ * @brief   对 Q12 标量强度 (0 ~ 4096) 执行一阶阻尼平滑追随 (带最小步进 ±1 消除截断死区)
+ * @param   curr_q12  : 当前 Q12 强度值
+ * @param   target_q12: 目标 Q12 强度值
+ * @param   alpha_q8  : 追随系数 (1 ~ 255)
+ * @retval  更新后的 Q12 强度值 (0 ~ 4096)
+ */
+static uint16_t FollowScalarQ12(uint16_t curr_q12, uint16_t target_q12, uint8_t alpha_q8)
+{
+    int32_t delta = (int32_t)target_q12 - (int32_t)curr_q12;
+    if (delta == 0) {
+        return curr_q12;
+    }
+    int32_t step = (delta * (int32_t)alpha_q8) / 256;
+    if (step == 0) {
+        step = (delta > 0) ? 1 : -1;
+    }
+    int32_t next = (int32_t)curr_q12 + step;
+    if (next < 0) {
+        return 0u;
+    }
+    if (next > (int32_t)ENGINE_MIX_Q12_MAX) {
+        return (uint16_t)ENGINE_MIX_Q12_MAX;
+    }
+    return (uint16_t)next;
+}
+
+/**
  * @brief   在 Q8 颜色空间按时间比 elapsed/total 执行 Q14 线性插值 (用于 2~5s 丝滑余光恢复)
  * @param   a      : 起点 Q8 颜色
  * @param   b      : 终点 Q8 颜色
@@ -334,8 +362,8 @@ static void Engine_StepFsr100ms(const uint16_t in_p[SPHERE_ZONES])
 
             if (zn->state != (uint8_t)LIGHT_ZONE_ACTIVE) {
                 if (zn->state == (uint8_t)LIGHT_ZONE_IDLE) {
-                    /* 初次按下直接从当前 Q8 底色起步，经阻尼平滑泛白，避免首帧突跳 */
-                    zn->color_q8 = s_curr_base_q8;
+                    /* 初次按下从 0 泛白强度起步，经阻尼平滑提亮，避免首帧突跳 */
+                    zn->mix_q12 = 0u;
                 }
                 zn->state = (uint8_t)LIGHT_ZONE_ACTIVE;
                 zn->deep  = p;
@@ -357,12 +385,12 @@ static void Engine_StepFsr100ms(const uint16_t in_p[SPHERE_ZONES])
             }
         } else {
             if (zn->state == (uint8_t)LIGHT_ZONE_ACTIVE) {
-                zn->state      = (uint8_t)LIGHT_ZONE_RECOVERING;
-                zn->release_q8 = zn->color_q8;
-                zn->elapsed_ms = 0u;
-                zn->total_ms   = (uint16_t)(SPHERE_AFTERGLOW_BASE_MS +
-                                          ((uint32_t)SPHERE_AFTERGLOW_EXTRA_MS * zn->deep) / 1000u);
-                zn->deep       = 0u;
+                zn->state           = (uint8_t)LIGHT_ZONE_RECOVERING;
+                zn->release_mix_q12 = zn->mix_q12;
+                zn->elapsed_ms      = 0u;
+                zn->total_ms        = (uint16_t)(SPHERE_AFTERGLOW_BASE_MS +
+                                                 ((uint32_t)SPHERE_AFTERGLOW_EXTRA_MS * zn->deep) / 1000u);
+                zn->deep            = 0u;
             }
         }
     }
@@ -502,10 +530,10 @@ void APP_LightEngine_Tick20ms(void)
         RgbQ8FollowQ8(&s_curr_base_q8, &standby_q8, base_alpha_eff);
     }
 
-    /* 3. 第 2 层：推进 10 光区局部泛白与独立余光 (全程保留 Q8 精度) */
-    uint8_t act_zones[SPHERE_ZONES];
-    APP_RgbQ8_t act_zone_q8[SPHERE_ZONES];
-    uint8_t act_zone_cnt = 0u;
+    /* 3. 第 2 层：推进 10 光区局部泛白强度与独立余光 (Q12 标量，顺序无关截断累加) */
+    uint8_t  act_zones[SPHERE_ZONES];
+    uint16_t act_zone_mix_q12[SPHERE_ZONES];
+    uint8_t  act_zone_cnt = 0u;
 
     for (uint8_t z = 0u; z < SPHERE_ZONES; z++) {
         Engine_Zone_t *zn = &s_zones[z];
@@ -519,25 +547,24 @@ void APP_LightEngine_Tick20ms(void)
             if (mix_pm > 1000u) {
                 mix_pm = 1000u;
             }
-            int32_t wt_q8 = (int32_t)g_light_tuning.zone_white_target << 8;
-            APP_RgbQ8_t tgt_z_q8;
-            tgt_z_q8.r = ClampQ8(s_curr_base_q8.r + ((wt_q8 - s_curr_base_q8.r) * (int32_t)mix_pm) / 1000);
-            tgt_z_q8.g = ClampQ8(s_curr_base_q8.g + ((wt_q8 - s_curr_base_q8.g) * (int32_t)mix_pm) / 1000);
-            tgt_z_q8.b = ClampQ8(s_curr_base_q8.b + ((wt_q8 - s_curr_base_q8.b) * (int32_t)mix_pm) / 1000);
-            RgbQ8FollowQ8(&zn->color_q8, &tgt_z_q8, zone_alpha_eff);
-            act_zone_q8[act_zone_cnt] = zn->color_q8;
-            act_zones[act_zone_cnt++] = z;
+            uint16_t tgt_mix_q12 = (uint16_t)((mix_pm * ENGINE_MIX_Q12_MAX + 500u) / 1000u);
+            zn->mix_q12          = FollowScalarQ12(zn->mix_q12, tgt_mix_q12, zone_alpha_eff);
+            act_zone_mix_q12[act_zone_cnt] = zn->mix_q12;
+            act_zones[act_zone_cnt++]      = z;
         } else {
-            /* LIGHT_ZONE_RECOVERING：全程 Q8 追随此刻实时 s_curr_base_q8 */
+            /* LIGHT_ZONE_RECOVERING：泛白强度在 2~5s 内线性归零，切 IDLE 瞬间连续无跳变 */
             zn->elapsed_ms = (uint16_t)(zn->elapsed_ms + SPHERE_RENDER_DT_MS);
             if (zn->elapsed_ms >= zn->total_ms) {
-                zn->state = (uint8_t)LIGHT_ZONE_IDLE;
+                zn->mix_q12 = 0u;
+                zn->state   = (uint8_t)LIGHT_ZONE_IDLE;
                 continue;
             }
-            RgbQ8LerpRatio(&zn->release_q8, &s_curr_base_q8,
-                           zn->elapsed_ms, zn->total_ms, &zn->color_q8);
-            act_zone_q8[act_zone_cnt] = zn->color_q8;
-            act_zones[act_zone_cnt++] = z;
+            uint32_t remain_ms = (uint32_t)(zn->total_ms - zn->elapsed_ms);
+            zn->mix_q12        = (uint16_t)(((uint32_t)zn->release_mix_q12 * remain_ms) / (uint32_t)zn->total_ms);
+            if (zn->mix_q12 > 0u) {
+                act_zone_mix_q12[act_zone_cnt] = zn->mix_q12;
+                act_zones[act_zone_cnt++]      = z;
+            }
         }
     }
 
@@ -597,16 +624,25 @@ void APP_LightEngine_Tick20ms(void)
         int32_t cg = s_curr_base_q8.g;
         int32_t cb = s_curr_base_q8.b;
 
-        /* 5.2 第 2 层叠加活跃光区局部泛白/余光 (Q8 混合，max: 65280*255 < 2.14e9) */
-        for (uint8_t a = 0u; a < act_zone_cnt; a++) {
-            uint8_t w = g_zone_weight_lut[act_zones[a]][logic_idx];
-            if (w == 0u) {
-                continue;
+        /* 5.2 第 2 层叠加活跃光区局部泛白/余光 (顺序无关截断累加，杜绝邻区消散抹暗与跳变) */
+        if (act_zone_cnt > 0u) {
+            uint32_t mix_sum_q12 = 0u;
+            for (uint8_t a = 0u; a < act_zone_cnt; a++) {
+                uint8_t w = g_zone_weight_lut[act_zones[a]][logic_idx];
+                if (w == 0u) {
+                    continue;
+                }
+                mix_sum_q12 += ((uint32_t)w * (uint32_t)act_zone_mix_q12[a] + 127u) / 255u;
             }
-            int32_t inv = 255 - (int32_t)w;
-            cr          = (cr * inv + act_zone_q8[a].r * (int32_t)w + 127) / 255;
-            cg          = (cg * inv + act_zone_q8[a].g * (int32_t)w + 127) / 255;
-            cb          = (cb * inv + act_zone_q8[a].b * (int32_t)w + 127) / 255;
+            if (mix_sum_q12 > ENGINE_MIX_Q12_MAX) {
+                mix_sum_q12 = ENGINE_MIX_Q12_MAX;
+            }
+            if (mix_sum_q12 > 0u) {
+                int32_t wt_q8 = (int32_t)g_light_tuning.zone_white_target << 8;
+                cr += ((wt_q8 - cr) * (int32_t)mix_sum_q12) >> 12;
+                cg += ((wt_q8 - cg) * (int32_t)mix_sum_q12) >> 12;
+                cb += ((wt_q8 - cb) * (int32_t)mix_sum_q12) >> 12;
+            }
         }
 
         /* 5.3 第 3 层叠加所有活跃球面涟漪波峰 (Q8 向 65280 纯白提拉) */
