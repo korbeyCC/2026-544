@@ -262,7 +262,7 @@ uint16_t APP_Color_BreathPhaseQ8(uint32_t phase_ms, uint16_t period_ms)
  * ============================================================================= */
 
 /**
- * @brief   将传统灯效器复位为默认 4s 白色呼吸待机(15 % ~55 % 无限循环)
+ * @brief   将传统灯效器复位为默认 0x11 白色呼吸待机 (受 SPHERE_TRADITIONAL_MAX_DUR_S 限时，到期后熄灯)
  * @param   fx: 传统灯效上下文指针
  * @retval  无
  */
@@ -271,18 +271,13 @@ void APP_TradFx_SetDefaultBreath(APP_TradFx_t *fx)
     if (fx == NULL) {
         return;
     }
-    APP_Rgb8_t prev = fx->last_out_rgb;
+    APP_Rgb8_t prev  = fx->last_out_rgb;
+    APP_Rgb8_t white = {255u, 255u, 255u};
     memset(fx, 0, sizeof(*fx));
-    fx->mode               = (uint8_t)APP_TRAD_MODE_BREATH;
+    fx->last_out_rgb = prev;
+    APP_TradFx_SetBreath(fx, white, SPHERE_STANDBY_BRI_MIN_PCT, SPHERE_STANDBY_BRI_MAX_PCT,
+                         SPHERE_STANDBY_PERIOD_MS, SPHERE_TRADITIONAL_MAX_DUR_S);
     fx->is_default_standby = true;
-    fx->color_count        = 1u;
-    fx->colors[0].r        = 255u;
-    fx->colors[0].g        = 255u;
-    fx->colors[0].b        = 255u;
-    fx->bri_min_pct        = SPHERE_STANDBY_BRI_MIN_PCT;
-    fx->bri_max_pct        = SPHERE_STANDBY_BRI_MAX_PCT;
-    fx->period_ms          = SPHERE_STANDBY_PERIOD_MS;
-    fx->last_out_rgb       = prev;
 }
 
 /**
@@ -425,12 +420,15 @@ void APP_TradFx_StepQ8(APP_TradFx_t *fx, uint16_t dt_ms, int32_t *out_r_q8, int3
         return;
     }
 
-    /* 1. 非默认待机的临时传统模式走硬件持续时间倒计时，到期自动回落默认白呼吸 */
-    if (!fx->is_default_standby) {
+    /* 1. 全部非熄灯传统模式均受硬件最大持续时间倒计时控制：
+     *    临时传统模式到期 -> 回默认 0x11 白呼吸；默认白呼吸到期 -> 平滑熄灯待机 */
+    if (fx->mode != (uint8_t)APP_TRAD_MODE_OFF) {
         if (fx->remain_ms > (uint32_t)dt_ms) {
             fx->remain_ms -= (uint32_t)dt_ms;
-        } else {
+        } else if (!fx->is_default_standby) {
             APP_TradFx_SetDefaultBreath(fx);
+        } else {
+            APP_TradFx_SetOff(fx, 1000u);
         }
     }
 

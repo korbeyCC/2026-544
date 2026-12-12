@@ -410,6 +410,11 @@ static void Engine_StepFsr100ms(const uint16_t in_p[SPHERE_ZONES])
         s_recover_total_ms   = (uint16_t)(SPHERE_AFTERGLOW_BASE_MS +
                                         ((uint32_t)SPHERE_AFTERGLOW_EXTRA_MS * s_session_deep_max) / 1000u);
         s_session_deep_max   = 0u;
+
+        /* 松手后自动重置一次默认 0x11 白色呼吸待机 (从谷底起步并重新计时) */
+        if (s_trad_fx.is_default_standby || s_trad_fx.mode == (uint8_t)APP_TRAD_MODE_OFF) {
+            APP_TradFx_SetDefaultBreath(&s_trad_fx);
+        }
     }
 }
 
@@ -427,9 +432,9 @@ void APP_LightEngine_Init(void)
     APP_SphereCfg_Init();
 
     s_global_state       = (uint8_t)LIGHT_GLOBAL_STANDBY;
-    s_curr_base_q8.r     = 40 * 256;
-    s_curr_base_q8.g     = 40 * 256;
-    s_curr_base_q8.b     = 40 * 256;
+    s_curr_base_q8.r     = 0;
+    s_curr_base_q8.g     = 0;
+    s_curr_base_q8.b     = 0;
     s_recover_start_q8   = s_curr_base_q8;
     s_recover_elapsed_ms = 0u;
     s_recover_total_ms   = SPHERE_AFTERGLOW_BASE_MS;
