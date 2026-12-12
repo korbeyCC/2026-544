@@ -69,7 +69,7 @@ extern UART_HandleTypeDef huart1;
  *    注：本项目无需掉电高频计数；关闭 PVD 中断写 Flash 以杜绝欠压擦页破坏参数区
  * ----------------------------------------------------------------------------- */
 #define APP_CFG_DATA_MAGIC_NUMBER    0x54420261u /* 2026-544 专属 Flash 校验魔数 */
-#define APP_CFG_DATA_STRUCT_VERSION  4u          /* 参数结构体版本号 (V4: ZoneConfig[10] + 0x31 交互调参) */
+#define APP_CFG_DATA_STRUCT_VERSION  5u          /* 参数结构体版本号 (V5: 默认满格 2500g + ZoneConfig[10] + 0x31 交互调参) */
 #define APP_CFG_ENABLE_PVD_PROTECT   0           /* 关闭 PVD 掉电写盘，避免欠压擦除末页 */
 #define APP_CFG_ENABLE_PVD_COUNT_LOG 0           /* 关闭倒数第 2 页免擦除计数日志 */
 

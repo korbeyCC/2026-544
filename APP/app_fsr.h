@@ -26,7 +26,7 @@ extern "C" {
 #define APP_FSR_CH_COUNT              BSP_FSR_CH_COUNT /* 10 路压感通道 */
 #define APP_FSR_NORM_MAX              1000u            /* 归一化满量程千分比 (1000 = 1.000) */
 #define APP_FSR_EVENT_QUEUE_SIZE      64u              /* 规格书 5.3 节本地压感事件环形缓存长度 */
-#define APP_FSR_DEFAULT_FORCE_MAX_G   2000u            /* 默认满格手按压力 2000g (2kg -> 1.000) */
+#define APP_FSR_DEFAULT_FORCE_MAX_G   2500u            /* 默认满格手按压力 2500g (2.5kg -> 1.000) */
 #define APP_FSR_DEFAULT_CURVE_K_RPC30 150u             /* 大圆片 RP-C30-ST 默认补偿倍率 (0.200x, 抑制指尖局部塌陷偏高) */
 #define APP_FSR_DEFAULT_CURVE_K_RFC18 1000u            /* 小褐片 RF-C18.3-ST 默认补偿倍率 (1.000x) */
 #define APP_FSR_DEFAULT_DEADZONE      20u              /* 默认变化上报死区 (20 = 0.020) */
@@ -55,7 +55,7 @@ typedef struct {
     uint8_t sensor_type;  /* 传感器型号: 0=RP-C30-ST, 1=RF-C18.3-ST */
     uint8_t reserved;     /* 对齐保留字节 */
     uint16_t adc_min;     /* 静态零点 ADC (开机自动去皮，支持手动覆盖) */
-    uint16_t force_max_g; /* 归一化 1.000 对应的目标满格压力克数 (默认 2000g) */
+    uint16_t force_max_g; /* 归一化 1.000 对应的目标满格压力克数 (默认 2500g) */
     uint16_t curve_k;     /* 灵敏度补偿倍率 (千分比, 默认 1000 = 1.000x) */
 } APP_FSR_ChConfig_t;
 
