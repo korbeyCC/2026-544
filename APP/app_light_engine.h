@@ -130,6 +130,13 @@ bool APP_LightEngine_SetMultiColor(const APP_Rgb8_t *colors, uint8_t count,
                                    uint8_t sub_mode, uint8_t bri_pct,
                                    uint16_t step_ms, uint16_t duration_s);
 
+/**
+ * @brief  休眠或唤醒灯带 (0x13)
+ * @param  sleep: true=平滑熄灭并自动切断灯带电源; false=重新上电并恢复默认白色呼吸待机
+ * @retval 无
+ */
+void APP_LightEngine_SetSleep(bool sleep);
+
 #ifdef __cplusplus
 }
 #endif

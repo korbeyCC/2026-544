@@ -404,6 +404,24 @@ static void Ble_HandleSetMulti(uint8_t seq, const uint8_t *p, uint8_t len)
 }
 
 /**
+ * @brief  处理 0x13 休眠与唤醒灯带 (请求 LEN = 1)
+ * @param  seq: 请求帧序号
+ * @param  p  : 请求载荷指针
+ * @param  len: 请求载荷长度
+ * @retval 无
+ */
+static void Ble_HandleSetSleep(uint8_t seq, const uint8_t *p, uint8_t len)
+{
+    if (len != 1u || p[0] > 1u) {
+        Ble_SendAck(seq, (uint8_t)BLE_CMD_SET_SLEEP, BLE_STATUS_ERR_PARAM);
+        return;
+    }
+
+    APP_LightEngine_SetSleep(p[0] == 0u);
+    Ble_SendAck(seq, (uint8_t)BLE_CMD_SET_SLEEP, BLE_STATUS_OK);
+}
+
+/**
  * @brief  处理 0x20 配置压感上报模式 (请求 LEN = 5)
  * @param  seq: 请求帧序号
  * @param  p  : 请求载荷指针
@@ -720,6 +738,10 @@ static void Ble_DispatchFrame(uint8_t seq, uint8_t cmd, const uint8_t *payload, 
 
         case BLE_CMD_SET_MULTI:
             Ble_HandleSetMulti(seq, payload, len);
+            break;
+
+        case BLE_CMD_SET_SLEEP:
+            Ble_HandleSetSleep(seq, payload, len);
             break;
 
         case BLE_CMD_CFG_REPORT:

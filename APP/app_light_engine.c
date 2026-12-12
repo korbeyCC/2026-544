@@ -599,100 +599,117 @@ void APP_LightEngine_Tick20ms(void)
         act_rips[act_rip_cnt++]  = i;
     }
 
-    /* 5. 第 4 层：流式全 Q8 逐灯珠合成 + 零频闪量化，异步提交 DMA */
-    bool     is_peek    = (g_light_tuning.output_mode == SPHERE_OUT_PEEK_10);
-    uint16_t render_cnt = is_peek ? SPHERE_PEEK_COUNT : SPHERE_LEDS;
+    /* 5. 第 4 层：自动电源门控 + 流式全 Q8 逐灯珠合成，异步提交 DMA */
+    bool want_sleep = (s_trad_fx.mode == (uint8_t)APP_TRAD_MODE_OFF) &&
+                      (s_global_state == (uint8_t)LIGHT_GLOBAL_STANDBY) &&
+                      (act_zone_cnt == 0u) && (act_rip_cnt == 0u) &&
+                      (s_curr_base_q8.r <= 0) && (s_curr_base_q8.g <= 0) && (s_curr_base_q8.b <= 0);
 
-    if (is_peek) {
-        BSP_WS2812_ClearAll();
-    }
+    if (want_sleep) {
+        if (BSP_WS2812_IsPowerOn()) {
+            BSP_WS2812_ClearAll();
+            (void)BSP_WS2812_Refresh();
+            BSP_WS2812_PowerOff();
+        }
+    } else {
+        if (!BSP_WS2812_IsPowerOn()) {
+            BSP_WS2812_PowerOn();
+        }
 
-    for (uint16_t k = 0u; k < render_cnt; k++) {
-        uint16_t logic_idx;
-        uint16_t phys_idx;
+        bool     is_peek    = (g_light_tuning.output_mode == SPHERE_OUT_PEEK_10);
+        uint16_t render_cnt = is_peek ? SPHERE_PEEK_COUNT : SPHERE_LEDS;
 
         if (is_peek) {
-            logic_idx = g_peek_logic_idx[k];
-            if (logic_idx >= SPHERE_LEDS) {
-                logic_idx = 0u;
-            }
-            phys_idx = k;
-        } else {
-            logic_idx = k;
-            phys_idx  = APP_SphereCfg_LogicToPhys(logic_idx);
+            BSP_WS2812_ClearAll();
         }
 
-        uint8_t row = (uint8_t)(logic_idx % SPHERE_ROWS);
+        for (uint16_t k = 0u; k < render_cnt; k++) {
+            uint16_t logic_idx;
+            uint16_t phys_idx;
 
-        /* 5.1 第 1 层基础色 (直接继承 Q8 小数精度) */
-        int32_t cr = s_curr_base_q8.r;
-        int32_t cg = s_curr_base_q8.g;
-        int32_t cb = s_curr_base_q8.b;
-
-        /* 5.2 第 2 层叠加活跃光区局部泛白/余光 (顺序无关截断累加，杜绝邻区消散抹暗与跳变) */
-        if (act_zone_cnt > 0u) {
-            uint32_t mix_sum_q12 = 0u;
-            for (uint8_t a = 0u; a < act_zone_cnt; a++) {
-                uint8_t w = g_zone_weight_lut[act_zones[a]][logic_idx];
-                if (w == 0u) {
-                    continue;
+            if (is_peek) {
+                logic_idx = g_peek_logic_idx[k];
+                if (logic_idx >= SPHERE_LEDS) {
+                    logic_idx = 0u;
                 }
-                mix_sum_q12 += ((uint32_t)w * (uint32_t)act_zone_mix_q12[a] + 127u) / 255u;
+                phys_idx = k;
+            } else {
+                logic_idx = k;
+                phys_idx  = APP_SphereCfg_LogicToPhys(logic_idx);
             }
-            if (mix_sum_q12 > ENGINE_MIX_Q12_MAX) {
-                mix_sum_q12 = ENGINE_MIX_Q12_MAX;
-            }
-            if (mix_sum_q12 > 0u) {
-                int32_t wt_q8 = (int32_t)g_light_tuning.zone_white_target << 8;
-                cr += ((wt_q8 - cr) * (int32_t)mix_sum_q12) >> 12;
-                cg += ((wt_q8 - cg) * (int32_t)mix_sum_q12) >> 12;
-                cb += ((wt_q8 - cb) * (int32_t)mix_sum_q12) >> 12;
-            }
-        }
 
-        /* 5.3 第 3 层叠加所有活跃球面涟漪波峰 (Q8 向 65280 纯白提拉) */
-        if (act_rip_cnt > 0u) {
-            uint32_t w_rip_sum_q8 = 0u;
-            for (uint8_t a = 0u; a < act_rip_cnt; a++) {
-                const Engine_Ripple_t *r = &s_ripples[act_rips[a]];
-                uint32_t d_q8            = ((uint32_t)g_zone_dist_lut[r->origin][logic_idx]) << 8;
-                uint32_t diff_q8         = (d_q8 >= r->radius_q8) ? (d_q8 - r->radius_q8) : (r->radius_q8 - d_q8);
-                if (diff_q8 < (uint32_t)r->width_q8) {
-                    uint32_t u_q8   = (diff_q8 << 8) / (uint32_t)r->width_q8;
-                    uint32_t win_q8 = 256u - ((u_q8 * u_q8) >> 8);
-                    w_rip_sum_q8 += (win_q8 * (uint32_t)act_rip_env[a]) >> 8;
+            uint8_t row = (uint8_t)(logic_idx % SPHERE_ROWS);
+
+            /* 5.1 第 1 层基础色 (直接继承 Q8 小数精度) */
+            int32_t cr = s_curr_base_q8.r;
+            int32_t cg = s_curr_base_q8.g;
+            int32_t cb = s_curr_base_q8.b;
+
+            /* 5.2 第 2 层叠加活跃光区局部泛白/余光 (顺序无关截断累加，杜绝邻区消散抹暗与跳变) */
+            if (act_zone_cnt > 0u) {
+                uint32_t mix_sum_q12 = 0u;
+                for (uint8_t a = 0u; a < act_zone_cnt; a++) {
+                    uint8_t w = g_zone_weight_lut[act_zones[a]][logic_idx];
+                    if (w == 0u) {
+                        continue;
+                    }
+                    mix_sum_q12 += ((uint32_t)w * (uint32_t)act_zone_mix_q12[a] + 127u) / 255u;
+                }
+                if (mix_sum_q12 > ENGINE_MIX_Q12_MAX) {
+                    mix_sum_q12 = ENGINE_MIX_Q12_MAX;
+                }
+                if (mix_sum_q12 > 0u) {
+                    int32_t wt_q8 = (int32_t)g_light_tuning.zone_white_target << 8;
+                    cr += ((wt_q8 - cr) * (int32_t)mix_sum_q12) >> 12;
+                    cg += ((wt_q8 - cg) * (int32_t)mix_sum_q12) >> 12;
+                    cb += ((wt_q8 - cb) * (int32_t)mix_sum_q12) >> 12;
                 }
             }
-            if (w_rip_sum_q8 > 0u) {
-                if (w_rip_sum_q8 > 256u) {
-                    w_rip_sum_q8 = 256u;
+
+            /* 5.3 第 3 层叠加所有活跃球面涟漪波峰 (Q8 向 65280 纯白提拉) */
+            if (act_rip_cnt > 0u) {
+                uint32_t w_rip_sum_q8 = 0u;
+                for (uint8_t a = 0u; a < act_rip_cnt; a++) {
+                    const Engine_Ripple_t *r = &s_ripples[act_rips[a]];
+                    uint32_t d_q8            = ((uint32_t)g_zone_dist_lut[r->origin][logic_idx]) << 8;
+                    uint32_t diff_q8         = (d_q8 >= r->radius_q8) ? (d_q8 - r->radius_q8) : (r->radius_q8 - d_q8);
+                    if (diff_q8 < (uint32_t)r->width_q8) {
+                        uint32_t u_q8   = (diff_q8 << 8) / (uint32_t)r->width_q8;
+                        uint32_t win_q8 = 256u - ((u_q8 * u_q8) >> 8);
+                        w_rip_sum_q8 += (win_q8 * (uint32_t)act_rip_env[a]) >> 8;
+                    }
                 }
-                cr += ((ENGINE_RGB_Q8_MAX - cr) * (int32_t)w_rip_sum_q8) >> 8;
-                cg += ((ENGINE_RGB_Q8_MAX - cg) * (int32_t)w_rip_sum_q8) >> 8;
-                cb += ((ENGINE_RGB_Q8_MAX - cb) * (int32_t)w_rip_sum_q8) >> 8;
+                if (w_rip_sum_q8 > 0u) {
+                    if (w_rip_sum_q8 > 256u) {
+                        w_rip_sum_q8 = 256u;
+                    }
+                    cr += ((ENGINE_RGB_Q8_MAX - cr) * (int32_t)w_rip_sum_q8) >> 8;
+                    cg += ((ENGINE_RGB_Q8_MAX - cg) * (int32_t)w_rip_sum_q8) >> 8;
+                    cb += ((ENGINE_RGB_Q8_MAX - cb) * (int32_t)w_rip_sum_q8) >> 8;
+                }
             }
+
+            /* 5.4 第 4 层终审 Q8 钳位 -> 行绝对亮度硬上限 (保留 Q8 小数) -> 量化输出 */
+            cr = ClampQ8(cr);
+            cg = ClampQ8(cg);
+            cb = ClampQ8(cb);
+
+            if (g_light_tuning.enable_row_cap != 0u) {
+                int32_t cap = (int32_t)g_row_bri_limit[row];
+                cr          = (cr * cap + 127) / 255;
+                cg          = (cg * cap + 127) / 255;
+                cb          = (cb * cap + 127) / 255;
+            }
+
+            uint8_t out_r = QuantizeQ8(cr);
+            uint8_t out_g = QuantizeQ8(cg);
+            uint8_t out_b = QuantizeQ8(cb);
+
+            BSP_WS2812_SetPixel(phys_idx, out_r, out_g, out_b);
         }
 
-        /* 5.4 第 4 层终审 Q8 钳位 -> 行绝对亮度硬上限 (保留 Q8 小数) -> 量化输出 */
-        cr = ClampQ8(cr);
-        cg = ClampQ8(cg);
-        cb = ClampQ8(cb);
-
-        if (g_light_tuning.enable_row_cap != 0u) {
-            int32_t cap = (int32_t)g_row_bri_limit[row];
-            cr          = (cr * cap + 127) / 255;
-            cg          = (cg * cap + 127) / 255;
-            cb          = (cb * cap + 127) / 255;
-        }
-
-        uint8_t out_r = QuantizeQ8(cr);
-        uint8_t out_g = QuantizeQ8(cg);
-        uint8_t out_b = QuantizeQ8(cb);
-
-        BSP_WS2812_SetPixel(phys_idx, out_r, out_g, out_b);
+        (void)BSP_WS2812_Refresh();
     }
-
-    (void)BSP_WS2812_Refresh();
 
 #if APP_CFG_ENABLE_DEBUG_WATCH
     /* 6. 更新 Keil Watch 实时状态看板 */
@@ -798,4 +815,24 @@ bool APP_LightEngine_SetMultiColor(const APP_Rgb8_t *colors, uint8_t count,
     ok = APP_TradFx_SetMultiColor(&s_trad_fx, colors, count, sub_mode, bri_pct, step_ms, duration_s);
     taskEXIT_CRITICAL();
     return ok;
+}
+
+/**
+ * @brief   休眠或唤醒灯带 (0x13)
+ * @param   sleep: true=平滑熄灭并由渲染循环自动切断灯带电源; false=恢复默认白色呼吸并自动上电
+ * @retval  无
+ */
+void APP_LightEngine_SetSleep(bool sleep)
+{
+    taskENTER_CRITICAL();
+    if (sleep) {
+        s_global_state     = (uint8_t)LIGHT_GLOBAL_STANDBY;
+        s_session_deep_max = 0u;
+        memset(s_zones, 0, sizeof(s_zones));
+        memset(s_ripples, 0, sizeof(s_ripples));
+        APP_TradFx_SetOff(&s_trad_fx, 500u);
+    } else {
+        APP_TradFx_SetDefaultBreath(&s_trad_fx);
+    }
+    taskEXIT_CRITICAL();
 }
