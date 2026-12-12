@@ -32,8 +32,13 @@ extern "C" {
 
 #define BLE_PROTO_MAX_PAYLOAD    120u /* 协议规定单帧最大 PAYLOAD 字节数 */
 #define BLE_PROTO_FRAME_OVERHEAD 7u   /* HEADER(2) + SEQ(1) + CMD(1) + LEN(1) + CRC16(2) */
-#define BLE_PROTO_MAX_FRAME_LEN  (BLE_PROTO_MAX_PAYLOAD + BLE_PROTO_FRAME_OVERHEAD)
-#define BLE_PROTO_EVT_BATCH_MAX  11u /* 0x21 / 0x22 单帧最多携带事件条数 (3 + 11*10 = 113B) */
+#define BLE_PROTO_MAX_FRAME_LEN      (BLE_PROTO_MAX_PAYLOAD + BLE_PROTO_FRAME_OVERHEAD)
+#define BLE_PROTO_EVT_BATCH_MAX      11u    /* 0x21 / 0x22 单帧最多携带事件条数 (3 + 11*10 = 113B) */
+#define BLE_PROTO_PARTIAL_TIMEOUT_MS 500u   /* 半包等待超时时间 (ms)，超时丢弃伪帧头 */
+#define BLE_PROTO_TX_TIMEOUT_MS      40u    /* DMA 发送等待超时时间 (ms) */
+#define BLE_PROTO_DEFAULT_PUSH_MS    100u   /* 0x21 主动推送默认最小间隔 (ms) */
+#define BLE_PROTO_MIN_PUSH_MS        20u    /* 0x21 主动推送允许的最小间隔下限 (ms) */
+#define BLE_PROTO_MAX_PUSH_MS        10000u /* 0x21 主动推送允许的最小间隔上限 (ms) */
 
 /* =============================================================================
  * V1.1 命令字与收发载荷速查表 (所有多字节整数与 CRC16 统一为大端序 Big-Endian，高字节在前)

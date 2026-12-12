@@ -30,6 +30,11 @@ extern "C" {
 #define APP_FSR_DEFAULT_CURVE_K_RPC30 150u             /* 大圆片 RP-C30-ST 默认补偿倍率 (0.200x, 抑制指尖局部塌陷偏高) */
 #define APP_FSR_DEFAULT_CURVE_K_RFC18 1000u            /* 小褐片 RF-C18.3-ST 默认补偿倍率 (1.000x) */
 #define APP_FSR_DEFAULT_DEADZONE      20u              /* 默认变化上报死区 (20 = 0.020) */
+#define FSR_ADC_SAMPLES_PER_CH        4u               /* 每通道单轮采样均值次数 */
+#define FSR_SWEEPS_PER_FRAME          2u               /* 2 轮 × 50ms = 100ms 输出一帧 */
+#define FSR_TARE_SWEEPS               2u               /* 自动归零累计扫描轮数 (100ms) */
+#define FSR_ADC_NOISE_FLOOR           8u               /* 去零偏后的微小底噪死区 (~6.4mV) */
+#define FSR_FORCE_MAX_CLAMP_G         25000u           /* 物理克数输出饱和上限 (25kg) */
 
 /**
  * @brief 压感传感器物理型号枚举

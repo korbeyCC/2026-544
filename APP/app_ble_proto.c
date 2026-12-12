@@ -26,13 +26,8 @@
 #include <string.h>
 
 /* =============================================================================
- * 1. 内部常量与协议运行上下文 (静态分配避免占用 1KB 任务栈)
+ * 1. 协议运行上下文 (静态分配避免占用 1KB 任务栈)
  * ============================================================================= */
-#define BLE_PROTO_PARTIAL_TIMEOUT_MS 500u   /* 半包等待超时时间 (ms)，超时丢弃伪帧头 */
-#define BLE_PROTO_TX_TIMEOUT_MS      40u    /* DMA 发送等待超时时间 (ms) */
-#define BLE_PROTO_DEFAULT_PUSH_MS    100u   /* 0x21 主动推送默认最小间隔 (ms) */
-#define BLE_PROTO_MIN_PUSH_MS        20u    /* 0x21 主动推送允许的最小间隔下限 (ms) */
-#define BLE_PROTO_MAX_PUSH_MS        10000u /* 0x21 主动推送允许的最小间隔上限 (ms) */
 
 /* 协议收发与业务工作区 (仅由 APP_BLE_Task 单任务独占访问) */
 static uint8_t s_rx_frame[BLE_PROTO_MAX_FRAME_LEN];

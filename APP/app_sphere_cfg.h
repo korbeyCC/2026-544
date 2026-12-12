@@ -45,6 +45,7 @@ extern "C" {
 #define SPHERE_STANDBY_PERIOD_MS    4000u /* 默认待机白呼吸周期 (ms) */
 #define SPHERE_STANDBY_BRI_MIN_PCT  0u    /* 默认待机最低亮度 (%) */
 #define SPHERE_STANDBY_BRI_MAX_PCT  15u   /* 默认待机最高亮度 (%) */
+#define SPHERE_COLOR_CURVE_QUAD_PCT 65u   /* 压力->色相下凸弯曲占比 (0=线性, 65=35%线性+65%平方, 100=纯平方) */
 #define SPHERE_BASE_FOLLOW_ALPHA_Q8 20u   /* 全局底色阻尼追随系数 (20/256 ≈ 7.8%/帧) */
 #define SPHERE_BASE_BG_SCALE_MIN_PM 600u  /* 轻压背景亮度系数 (0.600) */
 #define SPHERE_BASE_BG_SCALE_MAX_PM 780u  /* 满压背景亮度系数 (0.780) */

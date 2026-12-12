@@ -12,10 +12,8 @@
 #include <string.h>
 
 /* =============================================================================
- * 1. 内部常量与运行状态
+ * 1. 运行状态
  * ============================================================================= */
-#define APP_BATT_OFFLINE_ERR_TH 3u   /* 连续 NACK 达到 3 次判定为离线 (抗偶发干扰抖动) */
-#define APP_BATT_KEY_PULSE_MS   100u /* 模拟短按 SW_KEY 唤醒脉宽 (ms) */
 
 static BSP_SW6106_Info_t s_batt_info;
 static uint8_t s_consec_err = 0u;

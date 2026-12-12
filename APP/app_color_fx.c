@@ -146,7 +146,7 @@ static uint32_t TradFx_ClampDurationMs(uint16_t duration_s)
  * ============================================================================= */
 
 /**
- * @brief   将归一化压力(0 ~1000) 严格按需求 4.a HSL 色环映射为含背景亮度系数的底色 RGB
+ * @brief   将归一化压力(0 ~1000) 映射为含背景亮度系数的底色 RGB
  * @param   p_permille: 归一化压力千分比(0 ~1000)
  * @param   bg_scale_min_q8: 轻压底色亮度系数(Q8, 默认 154 = 0.60)
  * @param   bg_scale_max_q8: 满压底色亮度系数(Q8, 默认 200 = 0.78)
@@ -167,14 +167,17 @@ void APP_Color_PressureToBaseRgb(uint16_t p_permille, uint16_t bg_scale_min_q8,
         bg_scale_max_q8 = 256u;
     }
 
-    uint32_t p = (p_permille > 1000u) ? 1000u : (uint32_t)p_permille;
-    uint32_t r = 0u;
-    uint32_t g = 0u;
-    uint32_t b = 0u;
+    uint32_t p    = (p_permille > 1000u) ? 1000u : (uint32_t)p_permille;
+    uint32_t p_sq = (p * p + 500u) / 1000u;
+    uint32_t pc   = ((100u - SPHERE_COLOR_CURVE_QUAD_PCT) * p +
+                     SPHERE_COLOR_CURVE_QUAD_PCT * p_sq + 50u) / 100u;
+    uint32_t r    = 0u;
+    uint32_t g    = 0u;
+    uint32_t b    = 0u;
 
-    if (p <= 100u) {
+    if (pc <= 100u) {
         /* t ∈ [0.00, 0.10]: 严格等价 hslToRgb(60°, s=rise, l=1-0.5*rise) */
-        uint32_t rise_pm = p * 10u; /* 0 ~ 1000 */
+        uint32_t rise_pm = pc * 10u; /* 0 ~ 1000 */
         uint32_t c_pm    = (rise_pm * rise_pm + 500u) / 1000u;
         uint32_t rg_pm   = 1000u - (rise_pm / 2u) + (c_pm / 2u);
         uint32_t b_pm    = 1000u - (rise_pm / 2u) - (c_pm / 2u);
@@ -183,7 +186,7 @@ void APP_Color_PressureToBaseRgb(uint16_t p_permille, uint16_t bg_scale_min_q8,
         b                = (b_pm * 255u + 500u) / 1000u;
     } else {
         /* t ∈ (0.10, 1.00]: s=1, l=0.5, hue 从 60° 线性扫至 360°，5 段各宽 180‰ */
-        uint32_t dp = p - 100u; /* 1 ~ 900 */
+        uint32_t dp = pc - 100u; /* 1 ~ 900 */
         if (dp < 180u) {
             r = ((180u - dp) * 255u + 90u) / 180u;
             g = 255u;

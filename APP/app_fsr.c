@@ -20,16 +20,11 @@
 #include <string.h>
 
 /* =============================================================================
- * 1. 内部常量与官方规格书电导-压力查表 (零 powf 大库依赖，高精度分段线性插值)
+ * 1. 内部换算防呆常量与官方规格书电导-压力查表 (零 powf 大库依赖，高精度分段线性插值)
  * ============================================================================= */
-#define FSR_ADC_SAMPLES_PER_CH 4u      /* 每通道单轮采样均值次数 */
-#define FSR_SWEEPS_PER_FRAME   2u      /* 2 轮 × 50ms = 100ms 输出一帧 */
-#define FSR_TARE_SWEEPS        2u      /* 自动归零累计扫描轮数 (100ms) */
 #define FSR_ADC_CLAMP_HIGH     4060u   /* 分压反算防除零上限 (~3.27V) */
-#define FSR_ADC_NOISE_FLOOR    8u      /* 去零偏后的微小底噪死区 (~6.4mV) */
 #define FSR_RES_OPEN_OHM       999999u /* 开路电阻显示标记 (Ω) */
 #define FSR_RES_MIN_OHM        50u     /* 扣除模拟开关内阻后的最小下限 (Ω) */
-#define FSR_FORCE_MAX_CLAMP_G  25000u  /* 物理克数输出饱和上限 (25kg) */
 
 /**
  * @brief 电导(uS = 10^6 / R_ohm) -> 压力克数(g) 曲线锚点

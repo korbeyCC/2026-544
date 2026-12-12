@@ -54,6 +54,7 @@ STANDBY_BRI_MAX       = 0.55    # 待机最高亮度 (55%，给白波峰留对�
 # [TUNING] 底色一阶阻尼追随系数 (Q8: val/256 每 20ms 帧)
 # 建议范围 16~96：当前 20 (≈7.8%/帧，约 500ms 柔和晕染到位)；调大至 46~64 更跟手
 BASE_FOLLOW_ALPHA_Q8  = 20
+COLOR_CURVE_QUAD      = 0.65    # 压力->色相弯曲占比 (0.0=线性, 0.65=35%线性+65%平方，拉宽黄绿/收拢紫红)
 BASE_BG_SCALE_MIN     = 0.60    # 轻压背景亮度系数 (规格书 3.5: 留对比余量防止白底看不见白波)
 BASE_BG_SCALE_MAX     = 0.78    # 满压背景亮度系数 (与 100% 纯白涟漪拉开层次)
 
@@ -140,8 +141,9 @@ def pressure_to_base_color(p_permille: float) -> np.ndarray:
     移植提示：MCU 侧可离线生成 101 点色环表 g_pressure_rgb_lut[101][3] (303B Flash) 查表插值，零浮点。
     """
     t = float(np.clip(p_permille / 1000.0, 0.0, 1.0))
-    rise = min(1.0, t / 0.10)
-    u = max(0.0, (t - 0.10) / 0.90)
+    tc = (1.0 - COLOR_CURVE_QUAD) * t + COLOR_CURVE_QUAD * (t * t)
+    rise = min(1.0, tc / 0.10)
+    u = max(0.0, (tc - 0.10) / 0.90)
     hue = 60.0 + 300.0 * u
     s = rise
     l = 1.0 - 0.5 * rise
