@@ -47,15 +47,15 @@ extern "C" {
 #define SPHERE_STANDBY_BRI_MAX_PCT  15u   /* 默认待机最高亮度 (%) */
 #define SPHERE_COLOR_CURVE_QUAD_PCT 65u   /* 压力->色相下凸弯曲占比 (0=线性, 65=35%线性+65%平方, 100=纯平方) */
 #define SPHERE_BASE_FOLLOW_ALPHA_Q8 20u   /* 全局底色阻尼追随系数 (20/256 ≈ 7.8%/帧) */
-#define SPHERE_BASE_BG_SCALE_MIN_PM 600u  /* 轻压背景亮度系数 (0.600) */
-#define SPHERE_BASE_BG_SCALE_MAX_PM 780u  /* 满压背景亮度系数 (0.780) */
+#define SPHERE_BASE_BG_SCALE_MIN_PM 800u  /* 轻压背景亮度系数 (0.600) */
+#define SPHERE_BASE_BG_SCALE_MAX_PM 950u  /* 满压背景亮度系数 (0.780) */
 #define SPHERE_AFTERGLOW_BASE_MS    2000u /* 松手余光基础时长 (ms) */
 #define SPHERE_AFTERGLOW_EXTRA_MS   3000u /* 满压叠加时长 (ms)，总计 2~5s */
 
 /* 第 2 层：10 光区局部泛白 */
-#define SPHERE_ZONE_WHITEN_COEFF_PM 3000u /* 泛白倍率千分比 (3000=3.0x; 需求默认 0.8x=800) */
-#define SPHERE_ZONE_WHITE_TARGET    240u  /* 局部泛白目标色值 (留 240->255 给纯白涟漪分层) */
-#define SPHERE_ZONE_FOLLOW_ALPHA_Q8 64u   /* 局部泛白阻尼系数 (64/256 = 25%/帧) */
+#define SPHERE_ZONE_WHITEN_COEFF_PM 600u /* 泛白倍率千分比 (3000=3.0x; 需求默认 0.8x=800) */
+#define SPHERE_ZONE_WHITE_TARGET    80u /* 局部泛白目标色值 (留 240->255 给纯白涟漪分层) */
+#define SPHERE_ZONE_FOLLOW_ALPHA_Q8 64u  /* 局部泛白阻尼系数 (64/256 = 25%/帧) */
 
 /* 第 3 层：球面涟漪动力学 (Q8 距离/速度与 Q16 寿命) */
 #define SPHERE_RIPPLE_RADIUS_MIN    55u          /* 轻压目标扩散距离 (LUT 0~255) */

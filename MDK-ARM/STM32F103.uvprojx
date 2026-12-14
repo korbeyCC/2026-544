@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../APP;../BSP;../Utils;../Plugins/storage_manager;../Plugins/ws2812_dma;../Plugins/ble_hf500</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM3;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../APP;../Tools/generated;../BSP;../Utils;../Plugins/storage_manager;../Plugins/ws2812_dma;../Plugins/ble_hf500</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -1908,7 +1908,7 @@
             <File>
               <FileName>app_sphere_lut.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../APP/app_sphere_lut.c</FilePath>
+              <FilePath>../Tools/generated/app_sphere_lut.c</FilePath>
             </File>
             <File>
               <FileName>app_sphere_cfg.c</FileName>

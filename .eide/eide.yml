@@ -74,7 +74,7 @@ virtualFolder:
       files:
         - path: APP/app_main.c
         - path: APP/app_fsr.c
-        - path: APP/app_sphere_lut.c
+        - path: Tools/generated/app_sphere_lut.c
         - path: APP/app_sphere_cfg.c
         - path: APP/app_color_fx.c
         - path: APP/app_light_engine.c
@@ -131,6 +131,7 @@ targets:
         - Drivers/CMSIS/Device/ST/STM32F1xx/Include
         - Drivers/CMSIS/Include
         - APP
+        - Tools/generated
         - BSP
         - Utils
         - Plugins/storage_manager
