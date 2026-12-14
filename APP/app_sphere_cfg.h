@@ -21,8 +21,8 @@ extern "C" {
  *    0 (SPHERE_OUT_FULL_150)  : 正式 150 颗全串输出 (接当前 10 颗并联样带时 LED0~9 天然即第 0 列)
  *    1 (SPHERE_OUT_PEEK_10)   : 10 颗样带窥视窗，将 g_peek_logic_idx[10] 输出到物理 LED0~9
  * ============================================================================= */
-#define SPHERE_OUT_FULL_150   0u
-#define SPHERE_OUT_PEEK_10    1u
+#define SPHERE_OUT_FULL_150 0u
+#define SPHERE_OUT_PEEK_10  1u
 
 /* 默认输出模式与走线方向 (0=每列顶到底顺接, 1=奇偶列S型蛇形折返, 2=每列底到顶顺接) */
 #define SPHERE_DEFAULT_OUTPUT_MODE   SPHERE_OUT_FULL_150

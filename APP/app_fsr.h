@@ -26,8 +26,8 @@ extern "C" {
 #define APP_FSR_CH_COUNT              BSP_FSR_CH_COUNT /* 10 路压感通道 */
 #define APP_FSR_NORM_MAX              1000u            /* 归一化满量程千分比 (1000 = 1.000) */
 #define APP_FSR_EVENT_QUEUE_SIZE      64u              /* 规格书 5.3 节本地压感事件环形缓存长度 */
-#define APP_FSR_DEFAULT_FORCE_MAX_G   2500u            /* 默认满格手按压力 2500g (2.5kg -> 1.000) */
-#define APP_FSR_DEFAULT_CURVE_K_RPC30 150u             /* 大圆片 RP-C30-ST 默认补偿倍率 (0.200x, 抑制指尖局部塌陷偏高) */
+#define APP_FSR_DEFAULT_FORCE_MAX_G   2200u            /* 默认满格手按压力 2500g (2.5kg -> 1.000) */
+#define APP_FSR_DEFAULT_CURVE_K_RPC30 120u             /* 大圆片 RP-C30-ST 默认补偿倍率 (0.200x, 抑制指尖局部塌陷偏高) */
 #define APP_FSR_DEFAULT_CURVE_K_RFC18 1000u            /* 小褐片 RF-C18.3-ST 默认补偿倍率 (1.000x) */
 #define APP_FSR_DEFAULT_DEADZONE      20u              /* 默认变化上报死区 (20 = 0.020) */
 #define FSR_ADC_SAMPLES_PER_CH        4u               /* 每通道单轮采样均值次数 */
