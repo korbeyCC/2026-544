@@ -7,6 +7,7 @@
 #include "bsp_main.h"
 #include "app_fsr.h"
 #include "app_ble_proto.h"
+#include "app_battery.h"
 #include "app_process.h"
 
 #if PLUG_ENABLE_STORAGE
@@ -42,7 +43,10 @@ void APP_Init(void)
     /* 4. 蓝牙透传接收与协议任务初始化 (绑定 USART1 DMA 中断通知) */
     APP_BLE_Init();
 
-    /* 5. 主业务调度任务初始化 */
+    /* 5. 电池电量与 SW6106 充放电后台监控任务初始化 */
+    APP_Battery_Init();
+
+    /* 6. 主业务调度任务初始化 */
     APP_Process_Init();
 
     /* 6. 等待上电电源与外设稳定后放开业务运行 */

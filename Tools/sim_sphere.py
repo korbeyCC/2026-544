@@ -54,6 +54,7 @@ STANDBY_BRI_MAX       = 0.55    # 待机最高亮度 (55%，给白波峰留对�
 # [TUNING] 底色一阶阻尼追随系数 (Q8: val/256 每 20ms 帧)
 # 建议范围 16~96：当前 20 (≈7.8%/帧，约 500ms 柔和晕染到位)；调大至 46~64 更跟手
 BASE_FOLLOW_ALPHA_Q8  = 20
+COLOR_CURVE_QUAD      = 0.65    # 压力->色相弯曲占比 (0.0=线性, 0.65=35%线性+65%平方，拉宽黄绿/收拢紫红)
 BASE_BG_SCALE_MIN     = 0.60    # 轻压背景亮度系数 (规格书 3.5: 留对比余量防止白底看不见白波)
 BASE_BG_SCALE_MAX     = 0.78    # 满压背景亮度系数 (与 100% 纯白涟漪拉开层次)
 
@@ -71,13 +72,13 @@ ZONE_FOLLOW_ALPHA_Q8  = 64      # 局部泛白一阶阻尼追随系数 (Q8: 64/2
 # ---------- 5. 第 3 层：球面涟漪动力学（手感调参区） ----------
 RIPPLE_RADIUS_MIN     = 55.0    # 轻压目标d扩散距离 (LUT 单位, 0~255)
 RIPPLE_RADIUS_MAX     = 255.0   # 满压目标扩散距离 (255 = 球面正对侧 180°)
-RIPPLE_SPEED_MIN      = 2.8     # 轻压波速 (LUT 距离 / 20ms) —— 调小更柔和
-RIPPLE_SPEED_MAX      = 6.0     # 满压波速 (LUT 距离 / 20ms) —— 调大更有冲击感
-RIPPLE_WIDTH_MIN      = 24.0    # 轻压波峰半宽 (LUT 距离)
-RIPPLE_WIDTH_MAX      = 34.0    # 满压波峰半宽 (LUT 距离)
+RIPPLE_SPEED_MIN      = 1.4     # 轻压波速 (LUT 距离 / 20ms) —— 调小更柔和
+RIPPLE_SPEED_MAX      = 3.2     # 满压波速 (LUT 距离 / 20ms) —— 调大更有冲击感
+RIPPLE_WIDTH_MIN      = 10.0    # 轻压波峰半宽 (LUT 距离)
+RIPPLE_WIDTH_MAX      = 25.0    # 满压波峰半宽 (LUT 距离)
 RIPPLE_ENV_MIN        = 0.85    # 轻压波峰初始峰值强度 (0~1)
 RIPPLE_ENV_MAX        = 1.00    # 满压波峰初始峰值强度 (0~1)
-RIPPLE_FADE_TAIL      = 0.40    # 尾段 S 曲线缓出占比 (最后 40% 寿命丝滑淡灭，防中途戛然而止)
+RIPPLE_FADE_TAIL      = 0.80    # 尾段 S 曲线缓出占比 (最后 80% 寿命丝滑淡灭，防中途戛然而止)
 RIPPLE_LIFE_EPS       = 0.005   # 寿命低于该值回收槽位
 
 # ---------- 6. 第 4 层：行亮度硬上限 & 仿真交互 ----------
@@ -114,6 +115,11 @@ ZONE_XYZ    = data["zone_xyz"]      # (10, 3)
 DIST_LUT    = data["dist_lut"]      # uint8 (10, 150)
 WEIGHT_LUT  = data["weight_lut"]    # uint8 (10, 150)
 CENTER_LEDS = data["center_leds"] if "center_leds" in data else np.argmin(DIST_LUT, axis=1)
+SEMI_AXES   = data["semi_axes_norm"] if "semi_axes_norm" in data else np.array([1.0, 1.0, 1.0], dtype=np.float64)
+_led_n_raw  = LED_XYZ / np.maximum(SEMI_AXES ** 2, 1e-6)
+LED_NORMALS = _led_n_raw / np.maximum(np.linalg.norm(_led_n_raw, axis=-1, keepdims=True), 1e-12)
+_zone_n_raw = ZONE_XYZ / np.maximum(SEMI_AXES ** 2, 1e-6)
+ZONE_NORMALS = _zone_n_raw / np.maximum(np.linalg.norm(_zone_n_raw, axis=-1, keepdims=True), 1e-12)
 
 NUM_COLS, NUM_ROWS = 15, 10
 NUM_LEDS  = DIST_LUT.shape[1]
@@ -135,8 +141,9 @@ def pressure_to_base_color(p_permille: float) -> np.ndarray:
     移植提示：MCU 侧可离线生成 101 点色环表 g_pressure_rgb_lut[101][3] (303B Flash) 查表插值，零浮点。
     """
     t = float(np.clip(p_permille / 1000.0, 0.0, 1.0))
-    rise = min(1.0, t / 0.10)
-    u = max(0.0, (t - 0.10) / 0.90)
+    tc = (1.0 - COLOR_CURVE_QUAD) * t + COLOR_CURVE_QUAD * (t * t)
+    rise = min(1.0, tc / 0.10)
+    u = max(0.0, (tc - 0.10) / 0.90)
     hue = 60.0 + 300.0 * u
     s = rise
     l = 1.0 - 0.5 * rise
@@ -199,8 +206,10 @@ class SphereLightEngine:
         self.zone_pressure = np.zeros(NUM_ZONES, dtype=np.float32)
         self.zone_deep = np.zeros(NUM_ZONES, dtype=np.float32)
         self.zone_state = ["IDLE"] * NUM_ZONES
-        self.zone_color = np.zeros((NUM_ZONES, 3), dtype=np.float32)
-        self.zone_release_color = np.zeros((NUM_ZONES, 3), dtype=np.float32)
+        # [DESIGN] 维护各区泛白强度标量 zone_mix ∈ [0, 1] 并做顺序无关的截断累加，
+        # 彻底消除按顺序 Alpha 覆写时“消散中的邻区把仍在按压的区抹暗并在 IDLE 瞬间跳变”的问题
+        self.zone_mix = np.zeros(NUM_ZONES, dtype=np.float32)
+        self.zone_release_mix = np.zeros(NUM_ZONES, dtype=np.float32)
         self.zone_elapsed_ms = np.zeros(NUM_ZONES, dtype=np.int32)
         self.zone_total_ms = np.full(NUM_ZONES, AFTERGLOW_BASE_MS, dtype=np.int32)
 
@@ -290,8 +299,8 @@ class SphereLightEngine:
                 any_active_now = True
                 if self.zone_state[z] != "ACTIVE":
                     if self.zone_state[z] == "IDLE":
-                        # 初次按下从当前底色起步，经阻尼平滑泛白，避免首帧突跳
-                        self.zone_color[z] = curr_base.copy()
+                        # 初次按下从 0 泛白强度起步，经阻尼平滑提亮，避免首帧突跳
+                        self.zone_mix[z] = 0.0
                     self.zone_state[z] = "ACTIVE"
                     self.zone_deep[z] = p
                     self._spawn_ripple(z, p, p)
@@ -307,8 +316,8 @@ class SphereLightEngine:
             else:
                 if self.zone_state[z] == "ACTIVE":
                     self.zone_state[z] = "RECOVERING"
-                    # 锁存松手瞬间的真实泛白色，作为 2~5s 局部余光的精确起点
-                    self.zone_release_color[z] = self.zone_color[z].copy()
+                    # 锁存松手瞬间的真实泛白强度，作为 2~5s 局部余光的精确起点
+                    self.zone_release_mix[z] = float(self.zone_mix[z])
                     self.zone_elapsed_ms[z] = 0
                     self.zone_total_ms[z] = int(
                         AFTERGLOW_BASE_MS + (AFTERGLOW_EXTRA_MS / 1000.0) * self.zone_deep[z]
@@ -363,7 +372,8 @@ class SphereLightEngine:
 
         canvas = np.tile(curr_base, (NUM_LEDS, 1))
 
-        # ---------- 第 2 层：10 光区局部泛白与独立余光 ----------
+        # ---------- 第 2 层：10 光区局部泛白与独立余光（顺序无关截断累加） ----------
+        w_zone_sum = np.zeros(NUM_LEDS, dtype=np.float32)
         zone_alpha = ZONE_FOLLOW_ALPHA_Q8 / 256.0
         for z in range(NUM_ZONES):
             if self.zone_state[z] == "IDLE":
@@ -372,19 +382,20 @@ class SphereLightEngine:
                 p_norm = float(np.clip(self.zone_pressure[z] / 1000.0, 0.0, 1.0))
                 # [PITFALL] 必须钳位至 <= 1.0，防止高倍率系数导致通道过冲反转为补色
                 whiten_mix = min(1.0, p_norm * ZONE_WHITEN_COEFF)
-                target_z = curr_base + (ZONE_WHITE_TARGET - curr_base) * whiten_mix
-                self.zone_color[z] += (target_z - self.zone_color[z]) * zone_alpha
+                self.zone_mix[z] += (whiten_mix - self.zone_mix[z]) * zone_alpha
             elif self.zone_state[z] == "RECOVERING":
                 self.zone_elapsed_ms[z] += RENDER_DT_MS
                 prog = min(1.0, self.zone_elapsed_ms[z] / max(1, self.zone_total_ms[z]))
-                # 单区松手始终追随此刻实时变化的 curr_base，兼顾单指松手与全部松手
-                self.zone_color[z] = self.zone_release_color[z] * (1.0 - prog) + curr_base * prog
+                self.zone_mix[z] = self.zone_release_mix[z] * (1.0 - prog)
                 if prog >= 1.0:
+                    self.zone_mix[z] = 0.0
                     self.zone_state[z] = "IDLE"
                     continue
 
-            w = (WEIGHT_LUT[z].astype(np.float32) / 255.0)[:, None]
-            canvas = canvas * (1.0 - w) + self.zone_color[z][None, :] * w
+            w_zone_sum += (WEIGHT_LUT[z].astype(np.float32) / 255.0) * self.zone_mix[z]
+
+        w_zone_sum = np.clip(w_zone_sum, 0.0, 1.0)[:, None]
+        canvas = canvas + (ZONE_WHITE_TARGET - canvas) * w_zone_sum
 
         # ---------- 第 3 层：8 路球面涟漪波（交叉叠加 + 向 255 纯白提拉） ----------
         w_rip_sum = np.zeros(NUM_LEDS, dtype=np.float32)
@@ -437,9 +448,9 @@ def main():
     u_sph = np.linspace(0.0, 2.0 * np.pi, 36)
     v_sph = np.linspace(0.0, np.pi, 24)
     core_r = 0.94
-    sx = core_r * np.outer(np.cos(u_sph), np.sin(v_sph))
-    sy = core_r * np.outer(np.sin(u_sph), np.sin(v_sph))
-    sz = core_r * np.outer(np.ones_like(u_sph), np.cos(v_sph))
+    sx = core_r * SEMI_AXES[0] * np.outer(np.cos(u_sph), np.sin(v_sph))
+    sy = core_r * SEMI_AXES[1] * np.outer(np.sin(u_sph), np.sin(v_sph))
+    sz = core_r * SEMI_AXES[2] * np.outer(np.ones_like(u_sph), np.cos(v_sph))
     core_surf = ax3d.plot_surface(
         sx, sy, sz,
         color="#0f172a", alpha=0.98, shade=True,
@@ -459,7 +470,7 @@ def main():
 
     zone_texts = []
     for z in range(NUM_ZONES):
-        zx, zy, zz = ZONE_XYZ[z] * 1.15
+        zx, zy, zz = ZONE_XYZ[z] + ZONE_NORMALS[z] * 0.14
         txt = ax3d.text(
             zx, zy, zz, f"Z{z}",
             color="#38bdf8", fontsize=9, fontweight="bold",
@@ -695,7 +706,7 @@ def main():
                 math.sin(elev_r),
             ], dtype=np.float32)
 
-            led_vis = (LED_XYZ @ cam_vec) >= -0.22
+            led_vis = (LED_NORMALS @ cam_vec) >= -0.22
             rgba[~led_vis, 3] = 0.0
             sc3d.set_color(rgba)
             sc3d.set_sizes(np.where(led_vis, 95.0, 0.0))
@@ -706,7 +717,7 @@ def main():
             sc_peek.set_edgecolors(peek_ec)
             sc_peek.set_sizes(np.where(peek_vis, 160.0, 0.0))
 
-            zone_vis = (ZONE_XYZ @ cam_vec) >= -0.05
+            zone_vis = (ZONE_NORMALS @ cam_vec) >= -0.05
             for z, txt in enumerate(zone_texts):
                 txt.set_visible(bool(zone_vis[z]))
                 txt.set_color("#fde047" if (engine.view_mode != "render" and z == engine.selected_zone) else "#38bdf8")

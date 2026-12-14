@@ -79,6 +79,7 @@ virtualFolder:
         - path: APP/app_color_fx.c
         - path: APP/app_light_engine.c
         - path: APP/app_ble_proto.c
+        - path: APP/app_battery.c
         - path: APP/app_process.c
       folders: []
     - name: BSP
@@ -86,6 +87,7 @@ virtualFolder:
         - path: BSP/bsp_main.c
         - path: BSP/bsp_GPIO.c
         - path: BSP/bsp_fsr_adc.c
+        - path: BSP/bsp_sw6106.c
       folders: []
     - name: Utils
       files:

@@ -1931,6 +1931,11 @@
               <FilePath>../APP/app_ble_proto.c</FilePath>
             </File>
             <File>
+              <FileName>app_battery.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../APP/app_battery.c</FilePath>
+            </File>
+            <File>
               <FileName>app_process.c</FileName>
               <FileType>1</FileType>
               <FilePath>../APP/app_process.c</FilePath>
@@ -1954,6 +1959,11 @@
               <FileName>bsp_fsr_adc.c</FileName>
               <FileType>1</FileType>
               <FilePath>../BSP/bsp_fsr_adc.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_sw6106.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../BSP/bsp_sw6106.c</FilePath>
             </File>
           </Files>
         </Group>

@@ -58,7 +58,7 @@ void APP_SphereCfg_Init(void)
     g_light_tuning.zone_white_target  = SPHERE_ZONE_WHITE_TARGET;
     g_light_tuning.base_follow_q8     = SPHERE_BASE_FOLLOW_ALPHA_Q8;
     g_light_tuning.zone_follow_q8     = SPHERE_ZONE_FOLLOW_ALPHA_Q8;
-    g_light_tuning.enable_row_cap     = 1u; /* 出厂默认开启行亮度上限保护电池与散热 */
+    g_light_tuning.enable_row_cap     = 1; /* 出厂默认开启行亮度上限保护电池与散热 */
     g_light_tuning.output_mode        = SPHERE_DEFAULT_OUTPUT_MODE;
     g_light_tuning.zigzag_wiring      = SPHERE_DEFAULT_ZIGZAG_WIRING;
     g_light_tuning.press_cancels_trad = SPHERE_PRESS_CANCELS_TRAD;
@@ -82,8 +82,8 @@ uint16_t APP_SphereCfg_LogicToPhys(uint16_t logic_idx)
     if (g_light_tuning.zigzag_wiring != 0u) {
         uint16_t col = logic_idx / SPHERE_ROWS;
         uint16_t row = logic_idx % SPHERE_ROWS;
-        if ((col & 1u) != 0u) {
-            /* 奇数列从下往上折返串联 */
+        if ((g_light_tuning.zigzag_wiring == 2u) || ((col & 1u) != 0u)) {
+            /* 2=全列底到顶顺接(每列均从底部0向上), 1=仅奇数列底到顶蛇形折返 */
             return (uint16_t)(col * SPHERE_ROWS + (SPHERE_ROWS - 1u - row));
         }
     }

@@ -23,7 +23,7 @@
 /* -----------------------------------------------------------------------------
  * 2. 调试观测与硬件测试总开关 (开发期设 1 方便 Keil Watch/硬件测试，量产期置 0 释放 RAM)
  * ----------------------------------------------------------------------------- */
-#define APP_CFG_ENABLE_DEBUG_WATCH 0 /* 总开关：控制 g_fsr_debug / g_ble_debug / 蓝牙回显 / 灯带测试 */
+#define APP_CFG_ENABLE_DEBUG_WATCH 1 /* 总开关：控制 g_fsr_debug / g_ble_debug / 蓝牙回显 / 灯带测试 */
 #define APP_CFG_ENABLE_DEBUG_PRINT 0 /* 串口调试打印开关 (USART1 已分配给蓝牙，默认关闭) */
 
 #if APP_CFG_ENABLE_DEBUG_WATCH
@@ -60,15 +60,16 @@ extern UART_HandleTypeDef huart1;
  * ----------------------------------------------------------------------------- */
 #define APP_CFG_STARTUP_DELAY_MS     100u /* 上电外设稳定延时 (ms) */
 #define APP_CFG_DATA_CHECK_PERIOD_MS 200u /* Flash 脏标记轮询周期 (ms) */
-#define APP_CFG_PROCESS_PERIOD_MS    20u  /* 主渲染/业务周期 (20ms = 50Hz) */
+#define APP_CFG_PROCESS_PERIOD_MS    10u  /* 主渲染/业务周期 (10ms = 100Hz) */
 #define APP_CFG_FSR_SCAN_PERIOD_MS   5u   /* 压感单通道切换稳态节拍 (5ms/路) */
+#define APP_CFG_BATT_POLL_PERIOD_MS  500u /* SW6106 电池与充电状态轮询周期 (ms) */
 
 /* -----------------------------------------------------------------------------
  * 6. 参数存储与硬件安全配置 (storage_manager)
  *    注：本项目无需掉电高频计数；关闭 PVD 中断写 Flash 以杜绝欠压擦页破坏参数区
  * ----------------------------------------------------------------------------- */
 #define APP_CFG_DATA_MAGIC_NUMBER    0x54420261u /* 2026-544 专属 Flash 校验魔数 */
-#define APP_CFG_DATA_STRUCT_VERSION  4u          /* 参数结构体版本号 (V4: ZoneConfig[10] + 0x31 交互调参) */
+#define APP_CFG_DATA_STRUCT_VERSION  5u          /* 参数结构体版本号 (V5: 默认满格 2500g + ZoneConfig[10] + 0x31 交互调参) */
 #define APP_CFG_ENABLE_PVD_PROTECT   0           /* 关闭 PVD 掉电写盘，避免欠压擦除末页 */
 #define APP_CFG_ENABLE_PVD_COUNT_LOG 0           /* 关闭倒数第 2 页免擦除计数日志 */
 

@@ -20,21 +20,19 @@ extern "C" {
  * 1. 灯带物理输出拓扑模式 (零伪输出层，编译期/运行期实时切换)
  *    0 (SPHERE_OUT_FULL_150)  : 正式 150 颗全串输出 (接当前 10 颗并联样带时 LED0~9 天然即第 0 列)
  *    1 (SPHERE_OUT_PEEK_10)   : 10 颗样带窥视窗，将 g_peek_logic_idx[10] 输出到物理 LED0~9
- *    2 (SPHERE_OUT_AUTO_COL10): 10 颗样带自动跟列，自动切到最近受压光区所在列输出到 LED0~9
  * ============================================================================= */
 #define SPHERE_OUT_FULL_150   0u
 #define SPHERE_OUT_PEEK_10    1u
-#define SPHERE_OUT_AUTO_COL10 2u
 
-/* 默认输出模式与走线方向 (0=每列从上到下顺接, 1=奇偶列 Z 字蛇形折返) */
+/* 默认输出模式与走线方向 (0=每列顶到底顺接, 1=奇偶列S型蛇形折返, 2=每列底到顶顺接) */
 #define SPHERE_DEFAULT_OUTPUT_MODE   SPHERE_OUT_FULL_150
-#define SPHERE_DEFAULT_ZIGZAG_WIRING 0u
+#define SPHERE_DEFAULT_ZIGZAG_WIRING 2u
 #define SPHERE_PEEK_COUNT            10u
 
 /* =============================================================================
  * 2. 渲染节拍与交互规则默认常量 (1:1 对齐 Tools/sim_sphere.py)
  * ============================================================================= */
-#define SPHERE_RENDER_DT_MS     20u  /* 50Hz 渲染帧间隔 (ms) */
+#define SPHERE_RENDER_DT_MS     10u  /* 100Hz 渲染帧间隔 (ms) */
 #define SPHERE_PRESS_ACTIVE_TH  20u  /* 0.020 (20‰)，超过此值判定按下 */
 #define SPHERE_RIPPLE_DELTA_TH  20u  /* 0.020 (20‰)，加压增量超过此值申请新涟漪 */
 #define SPHERE_UNLOCK_REMAIN_PM 300u /* 较深度基线减少 70% (剩 300‰) 解除单路锁定 */
@@ -47,6 +45,7 @@ extern "C" {
 #define SPHERE_STANDBY_PERIOD_MS    4000u /* 默认待机白呼吸周期 (ms) */
 #define SPHERE_STANDBY_BRI_MIN_PCT  0u    /* 默认待机最低亮度 (%) */
 #define SPHERE_STANDBY_BRI_MAX_PCT  15u   /* 默认待机最高亮度 (%) */
+#define SPHERE_COLOR_CURVE_QUAD_PCT 65u   /* 压力->色相下凸弯曲占比 (0=线性, 65=35%线性+65%平方, 100=纯平方) */
 #define SPHERE_BASE_FOLLOW_ALPHA_Q8 20u   /* 全局底色阻尼追随系数 (20/256 ≈ 7.8%/帧) */
 #define SPHERE_BASE_BG_SCALE_MIN_PM 600u  /* 轻压背景亮度系数 (0.600) */
 #define SPHERE_BASE_BG_SCALE_MAX_PM 780u  /* 满压背景亮度系数 (0.780) */
@@ -61,13 +60,13 @@ extern "C" {
 /* 第 3 层：球面涟漪动力学 (Q8 距离/速度与 Q16 寿命) */
 #define SPHERE_RIPPLE_RADIUS_MIN    55u          /* 轻压目标扩散距离 (LUT 0~255) */
 #define SPHERE_RIPPLE_RADIUS_MAX    255u         /* 满压扩散至球面正对侧 180° */
-#define SPHERE_RIPPLE_SPEED_MIN_Q8  717u         /* 轻压波速 2.8 * 256 / 20ms */
-#define SPHERE_RIPPLE_SPEED_MAX_Q8  1536u        /* 满压波速 6.0 * 256 / 20ms */
-#define SPHERE_RIPPLE_WIDTH_MIN_Q8  (24u * 256u) /* 轻压波峰半宽 */
-#define SPHERE_RIPPLE_WIDTH_MAX_Q8  (34u * 256u) /* 满压波峰半宽 */
+#define SPHERE_RIPPLE_SPEED_MIN_Q8  358u         /* 轻压波速 1.4 * 256 / 20ms */
+#define SPHERE_RIPPLE_SPEED_MAX_Q8  819u         /* 满压波速 3.2 * 256 / 20ms */
+#define SPHERE_RIPPLE_WIDTH_MIN_Q8  (10u * 256u) /* 轻压波峰半宽 */
+#define SPHERE_RIPPLE_WIDTH_MAX_Q8  (25u * 256u) /* 满压波峰半宽 */
 #define SPHERE_RIPPLE_ENV_MIN_Q8    218u         /* 轻压初值 0.85 * 256 */
 #define SPHERE_RIPPLE_ENV_MAX_Q8    256u         /* 满压初值 1.00 * 256 */
-#define SPHERE_RIPPLE_FADE_TAIL_Q16 26214u       /* 最后 40% 寿命 Smoothstep 缓出 (0.40 * 65536) */
+#define SPHERE_RIPPLE_FADE_TAIL_Q16 52429u       /* 最后 80% 寿命 Smoothstep 缓出 (0.80 * 65536) */
 #define SPHERE_RIPPLE_LIFE_EPS_Q16  328u         /* 寿命 <= 0.005 (328/65536) 回收槽位 */
 
 /* 传统模式硬限制与按压打断策略 */
@@ -89,8 +88,8 @@ typedef struct {
     uint8_t base_follow_q8;     /* 全局底色阻尼追随系数 (Q8, 默认 20) */
     uint8_t zone_follow_q8;     /* 局部泛白阻尼追随系数 (Q8, 默认 64) */
     uint8_t enable_row_cap;     /* 1=开启 1~10 行绝对亮度硬上限(默认); 0=调试临时关闭 */
-    uint8_t output_mode;        /* 0=150全串, 1=10珠窥视窗, 2=10珠自动跟列 */
-    uint8_t zigzag_wiring;      /* 0=全列顺接, 1=奇偶列 Z 字蛇形折返 */
+    uint8_t output_mode;        /* 0=150全串, 1=10珠窥视窗 */
+    uint8_t zigzag_wiring;      /* 0=全列顶到底顺接, 1=奇偶列S型蛇形折返, 2=全列底到顶顺接 */
     uint8_t press_cancels_trad; /* 1=按压取消临时传统模式; 0=余光后恢复 */
 } APP_LightTuning_t;
 
