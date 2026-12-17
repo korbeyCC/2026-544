@@ -114,10 +114,17 @@ static void APP_Battery_Task(void *pvParameters)
                 taskEXIT_CRITICAL();
 
 #if APP_CFG_ENABLE_DEBUG_WATCH
-                g_batt_debug.info       = snap;
-                g_batt_debug.raw_regs   = raw;
-                g_batt_debug.pd_en      = ((raw.reg_24 & (1u << 3)) != 0u) ? 1u : 0u;
-                g_batt_debug.pd_sink_en = ((raw.reg_5f & (1u << 1)) != 0u) ? 1u : 0u;
+                g_batt_debug.info     = snap;
+                g_batt_debug.raw_regs = raw;
+                if (raw.chip_model == (uint8_t)BSP_PMIC_CHIP_SW6201S) {
+                    /* SW6201S 快充使能位低有效: 0x1B[3]=0(C口输入快充开), 0x1C[4]=0(PD Sink开) */
+                    g_batt_debug.pd_en      = ((raw.reg_cfg_a & (1u << 3)) == 0u) ? 1u : 0u;
+                    g_batt_debug.pd_sink_en = ((raw.reg_cfg_b & (1u << 4)) == 0u) ? 1u : 0u;
+                } else {
+                    /* SW6106 快充使能位高有效: 0x24[3]=1(PD总使能), 0x5F[1]=1(PD Sink开) */
+                    g_batt_debug.pd_en      = ((raw.reg_cfg_a & (1u << 3)) != 0u) ? 1u : 0u;
+                    g_batt_debug.pd_sink_en = ((raw.reg_cfg_b & (1u << 1)) != 0u) ? 1u : 0u;
+                }
                 g_batt_debug.poll_ok_cnt++;
 #endif
             } else {
@@ -125,7 +132,8 @@ static void APP_Battery_Task(void *pvParameters)
                     s_consec_err++;
                 }
                 if (s_consec_err >= APP_BATT_OFFLINE_ERR_TH) {
-                    pd_cfg_done = false; /* 离线/深度休眠后，下次重连自动重新补开 PD Sink */
+                    pd_cfg_done = false; /* 离线/深度休眠后，下次重连重新探测芯片并补开配置 */
+                    BSP_SW6106_ResetChipDetect();
                     taskENTER_CRITICAL();
                     s_batt_info = snap; /* online = false, soc_pct = 0xFF */
                     taskEXIT_CRITICAL();

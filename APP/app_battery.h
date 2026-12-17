@@ -29,10 +29,10 @@ extern "C" {
  * 1. Keil Debug 实时观测看板结构体 (受 APP_CFG_ENABLE_DEBUG_WATCH 控制)
  * ============================================================================= */
 typedef struct {
-    BSP_SW6106_Info_t    info;          /* SW6106 纯业务状态快照 */
-    BSP_SW6106_RawRegs_t raw_regs;      /* 原始寄存器统一观测区 (0x10/11/24/37/4F/5F) */
-    uint8_t              pd_en;         /* 0x24[3] 展开: 1=PD 总使能已开启 */
-    uint8_t              pd_sink_en;    /* 0x5F[1] 展开: 1=PD Sink 使能已开启 */
+    BSP_SW6106_Info_t    info;          /* 电源芯片纯业务状态快照 (SW6106 / SW6201S 统一格式) */
+    BSP_SW6106_RawRegs_t raw_regs;      /* 型号、版本与原始寄存器统一观测区 */
+    uint8_t              pd_en;         /* 统一展开: 1=PD/C口输入快充已使能 (SW6106:0x24[3]=1 / SW6201S:0x1B[3]=0) */
+    uint8_t              pd_sink_en;    /* 统一展开: 1=PD Sink 已使能 (SW6106:0x5F[1]=1 / SW6201S:0x1C[4]=0) */
     uint32_t             poll_ok_cnt;   /* 累计通信成功次数 */
     uint32_t             poll_err_cnt;  /* 累计通信失败 (NACK) 次数 */
     uint8_t              irq_pin_level; /* PB15 (SW_LED3/IRQ) 当前物理电平 */

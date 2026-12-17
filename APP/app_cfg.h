@@ -23,7 +23,7 @@
 /* -----------------------------------------------------------------------------
  * 2. 调试观测与硬件测试总开关 (开发期设 1 方便 Keil Watch/硬件测试，量产期置 0 释放 RAM)
  * ----------------------------------------------------------------------------- */
-#define APP_CFG_ENABLE_DEBUG_WATCH 0 /* 总开关：控制 g_fsr_debug / g_ble_debug / 蓝牙回显 / 灯带测试 */
+#define APP_CFG_ENABLE_DEBUG_WATCH 1 /* 总开关：控制 g_fsr_debug / g_ble_debug / 蓝牙回显 / 灯带测试 */
 #define APP_CFG_ENABLE_DEBUG_PRINT 0 /* 串口调试打印开关 (USART1 已分配给蓝牙，默认关闭) */
 
 #if APP_CFG_ENABLE_DEBUG_WATCH
@@ -62,7 +62,8 @@ extern UART_HandleTypeDef huart1;
 #define APP_CFG_DATA_CHECK_PERIOD_MS 200u /* Flash 脏标记轮询周期 (ms) */
 #define APP_CFG_PROCESS_PERIOD_MS    10u  /* 主渲染/业务周期 (10ms = 100Hz) */
 #define APP_CFG_FSR_SCAN_PERIOD_MS   5u   /* 压感单通道切换稳态节拍 (5ms/路) */
-#define APP_CFG_BATT_POLL_PERIOD_MS  500u /* SW6106 电池与充电状态轮询周期 (ms) */
+#define APP_CFG_BATT_POLL_PERIOD_MS  500u /* 电源芯片 (SW6106/SW6201S) 电池状态轮询周期 (ms) */
+#define APP_CFG_PMIC_MODEL           0u   /* 电源芯片兼容模式: 0=上电自动识别, 1=强制 SW6106, 2=强制 SW6201S */
 
 /* -----------------------------------------------------------------------------
  * 6. 参数存储与硬件安全配置 (storage_manager)
